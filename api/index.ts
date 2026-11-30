@@ -1,0 +1,164 @@
+/**
+ * Widget API, apiVersion 1. Contract between the app (superCommunicator) and
+ * the widgets in this repo. Spec: superCommunicator/docs/spec/widgets.md.
+ *
+ * A widget consists of
+ * - manifest.ts: metadata, config schema, settings fields, actions. Must be
+ *   importable in the main process AND in the app UI: no Node or DOM imports,
+ *   only zod.
+ * - provider.ts: runs in the main process. Fetches data, executes actions.
+ *   May use Node APIs and the widget's own npm dependencies.
+ * - View.svelte: runs in the app UI. Shows data, calls actions. No network,
+ *   no secrets, no Node.
+ */
+import type { ZodType } from 'zod'
+
+export const WIDGET_API_VERSION = 1
+
+// ---------------------------------------------------------------------------
+// State (main -> UI)
+// ---------------------------------------------------------------------------
+
+export type WidgetStatus = 'loading' | 'ok' | 'stale' | 'error' | 'offline' | 'unconfigured'
+
+export interface WidgetState<Data = unknown> {
+  status: WidgetStatus
+  /** JSON-serializable, max. 64 KB. Never contains secrets. */
+  data: Data | null
+  /** ISO time of the last successful update, null if never. */
+  updatedAt: string | null
+  /** Short, human readable, German, without secrets. */
+  error: string | null
+}
+
+// ---------------------------------------------------------------------------
+// Settings form (generic, rendered by the app)
+// ---------------------------------------------------------------------------
+
+export type FieldKind =
+  | 'text'
+  | 'url'
+  | 'number'
+  | 'boolean'
+  | 'select'
+  | 'secret'
+  | 'textarea'
+  | 'list'
+
+export interface FieldSpec {
+  /** Key in the widget config (top level). */
+  key: string
+  /** German label. */
+  label: string
+  kind: FieldKind
+  help?: string
+  placeholder?: string
+  /** number */
+  min?: number
+  max?: number
+  step?: number
+  /** select */
+  options?: readonly { value: string; label: string }[]
+  /** list: an array of objects, each edited with these fields (no nested lists, no secrets). */
+  itemFields?: readonly FieldSpec[]
+  /** list: label for the "add" button, e.g. "Button hinzufügen". */
+  addLabel?: string
+  /** list: max items. */
+  maxItems?: number
+}
+
+// ---------------------------------------------------------------------------
+// Manifest
+// ---------------------------------------------------------------------------
+
+export interface WidgetManifest<Config = Record<string, unknown>> {
+  /** Unique widget type id, e.g. "clock", "mqtt-buttons". [a-z0-9-] */
+  type: string
+  /** German display name. */
+  name: string
+  /** One German sentence for the "add widget" dialog. */
+  description: string
+  /** Semver of this widget. */
+  version: string
+  apiVersion: typeof WIDGET_API_VERSION
+  /**
+   * Validates the stored config (without secret values). The app parses
+   * every config with it before handing it to the provider.
+   */
+  configSchema: ZodType<Config>
+  /** Config for a newly added instance. Must pass configSchema. */
+  defaults: Config
+  /** Fields of the settings dialog, in display order. */
+  fields: readonly FieldSpec[]
+  /**
+   * Keys of fields with kind "secret". The config stores nothing for them;
+   * values live in the app's SecretStore and reach only the provider.
+   */
+  secrets?: readonly string[]
+  /**
+   * Actions the View may invoke, with a schema for the payload. The app
+   * rejects unknown actions and invalid payloads before the provider sees them.
+   */
+  actions?: Readonly<Record<string, ZodType>>
+  /** Max. instances of this type in the sidebar (default unlimited). */
+  maxInstances?: number
+}
+
+// ---------------------------------------------------------------------------
+// Provider (main process)
+// ---------------------------------------------------------------------------
+
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
+
+export interface ProviderContext<Config, Data> {
+  /** Instance id (stable, for logs and timers). */
+  readonly instanceId: string
+  /** Validated config (no secret values). */
+  readonly config: Config
+  /** Secret value of a field listed in manifest.secrets, null if not set. */
+  getSecret(key: string): Promise<string | null>
+  /** Publishes (partial) state; the app fills defaults and limits size. */
+  publish(state: Partial<WidgetState<Data>>): void
+  /** fetch in the main process (Electron net.fetch, default session of widgets, no tab cookies). */
+  fetch(input: string, init?: RequestInit): Promise<Response>
+  /** Log without secrets; the app redacts query strings. */
+  log(level: LogLevel, message: string): void
+  /** Aborted when the provider stops (config change, disable, remove, quit). */
+  readonly signal: AbortSignal
+}
+
+export interface WidgetProvider {
+  /** Called once after creation. May start timers or connections. */
+  start(): void | Promise<void>
+  /** Release everything (timers, sockets). Called before config changes and on quit. */
+  stop(): void | Promise<void>
+  /** Manual refresh from the UI. */
+  refresh?(): void | Promise<void>
+  /** Execute a declared action. Payload already validated by the app. */
+  invoke?(action: string, payload: unknown): Promise<unknown>
+}
+
+export type ProviderFactory<Config, Data> = (ctx: ProviderContext<Config, Data>) => WidgetProvider
+
+// ---------------------------------------------------------------------------
+// View (app UI)
+// ---------------------------------------------------------------------------
+
+/** Props of every View.svelte. */
+export interface WidgetViewProps<Config, Data> {
+  state: WidgetState<Data>
+  /** Config without secret values. */
+  config: Config
+  /** Optional title set by the user. */
+  title: string | null
+  invoke(action: string, payload?: unknown): Promise<unknown>
+}
+
+// ---------------------------------------------------------------------------
+// Registry entries (see registry.main.ts and registry.ui.ts)
+// ---------------------------------------------------------------------------
+
+export interface MainRegistryEntry {
+  manifest: WidgetManifest<never>
+  createProvider: ProviderFactory<never, unknown>
+}
