@@ -2,7 +2,7 @@
 
 Alle Widgets für die Seitenleiste von [superCommunicator](../superCommunicator), plus die gemeinsame Widget-API.
 
-Status: **Gerüst.** Die Widgets entstehen in Meilenstein M5 der App (siehe `TODO.md` im App-Repo).
+Status: **M5 in Arbeit.** Fertig: Widget-API (apiVersion 1) und die Widgets `clock`, `online-check`, `tailscale`, `mqtt-buttons`. Die übrigen folgen (siehe `TODO.md` im App-Repo).
 
 ## Einbindung
 
@@ -19,26 +19,39 @@ widgets/<id>/
   provider.ts        läuft im Main-Prozess der App: holt Daten, führt Aktionen aus
   View.svelte        läuft in der App-UI: zeigt nur Daten an, ruft Aktionen auf
   README.md          Einrichtung (z.B. Node-RED-Flow, Statusline-Skript)
-  provider.test.ts   Tests mit Fixtures, ohne echte Tokens
+  <typ>.test.ts      Tests mit Fixtures, ohne echte Tokens
+widgets/_shared/     Hilfen für Provider (Poller mit Backoff) und Tests (Fake-Kontext)
 registry.main.ts     alle Widgets für den Main-Prozess (Manifest plus Provider)
 registry.ui.ts       alle Widgets für die App-UI (Manifest plus View)
-docs/widget-api.md   Entwurf der Schnittstelle
+docs/widget-api.md   Schnittstelle (apiVersion 1)
 ```
 
-## Geplante Widgets
+## Widgets
+
+| Widget | Typ | Quelle | Stand |
+|---|---|---|---|
+| Uhr | `clock` | lokal | fertig, [README](widgets/clock/README.md) |
+| HTTP/TCP-Check | `online-check` | Status-Code, Latenz | fertig, [README](widgets/online-check/README.md) |
+| Tailscale | `tailscale` | `tailscale status --json` | fertig, [README](widgets/tailscale/README.md) |
+| MQTT-Buttons | `mqtt-buttons` | Topic mit Payload senden | fertig, [README](widgets/mqtt-buttons/README.md) |
+
+Geplant:
 
 | Widget | Quelle |
 |---|---|
-| Uhr | lokal |
-| HTTP/TCP-Check | Status-Code, Latenz |
-| Tailscale | `tailscale status --json` |
 | Node-RED-Buttons | HTTP-In-Nodes |
 | Home Assistant | WebSocket-API |
-| MQTT-Buttons | Topic mit Payload senden |
 | Kalender | ICS-Geheimadressen |
 | Claude-Usage | offizielle Statusline-Schnittstelle |
 | Codex-Usage | lokale Session-Dateien |
 | Web-Widget | z.B. Grafana-Panel in eigener Session |
+
+## Abhängigkeiten
+
+| Paket | Version | Lizenz | genutzt von |
+|---|---|---|---|
+| `mqtt` (mqtt.js) | ^5.17.0 | MIT | `mqtt-buttons` (Provider) |
+| `aedes` (nur Tests, devDependency der App) | ^1.2.0 | MIT | `mqtt-buttons.test.ts` |
 
 ## Lizenz
 

@@ -14,5 +14,8 @@
   },
   "peerDependencies": {
     "zod": "^4.0.0"
+  },
+  "dependencies": {
+    "mqtt": "^5.17.0"
   }
 }

@@ -1,48 +1,96 @@
-# Widget-API (Entwurf, apiVersion 1)
+# Widget-API (apiVersion 1)
 
-Stand: 2026-11-29. Wird in M5 festgelegt. Konfidenz mittel.
+Stand: 2026-11-30 (M5). Quelle der Wahrheit ist `api/index.ts`; Spezifikation im App-Repo: `docs/spec/widgets.md`. Konfidenz hoch (mit vier Widgets, Unit- und E2E-Tests umgesetzt).
+
+## Bausteine
+
+| Teil | Datei | Läuft in | Darf |
+|---|---|---|---|
+| Manifest | `widgets/<typ>/manifest.ts` | Main und UI | nur `zod` und reine Funktionen, kein Node, kein DOM |
+| Provider | `widgets/<typ>/provider.ts` | Main | Node, eigene npm-Pakete, `ctx.fetch`, `execFile` mit festen Argumenten |
+| View | `widgets/<typ>/View.svelte` | UI | nur Props (`state`, `config`, `title`, `invoke`), CSS-Variablen der App, kein Netzwerk, keine Secrets |
+| Registries | `registry.main.ts`, `registry.ui.ts` | Main bzw. UI | |
+
+Hilfsfunktionen, die die View braucht (Formatierung, Parser), stehen im Manifest, weil nur `manifest.ts` und `*.svelte` im UI-Typecheck der App liegen (`tsconfig.web.json`). Reine Main-Hilfen liegen in `widgets/_shared/`: `poll.ts` (Intervall mit Backoff), `body.ts` (`readTextLimited`/`readJsonLimited`: Antwortkörper begrenzt lesen, Standard 1 MB; statt `res.text()`/`res.json()` verwenden).
+
+## Manifest
 
 ```ts
-// api/index.ts (Entwurf)
-export type WidgetStatus = 'loading' | 'ok' | 'stale' | 'error' | 'offline' | 'unconfigured'
-
-export interface WidgetState<Data> {
-  status: WidgetStatus
-  data: Data | null
-  updatedAt: string | null      // ISO-Zeit
-  error?: string                // ohne Secrets
-}
-
-export interface WidgetManifest<Config> {
-  id: string                    // z.B. 'homeassistant'
-  name: string
-  version: string
+interface WidgetManifest<Config> {
+  type: string              // [a-z0-9-], eindeutig
+  name: string              // deutsch
+  description: string       // ein Satz für "Widget hinzufügen"
+  version: string           // semver des Widgets
   apiVersion: 1
-  configSchema: ZodType<Config> // vom Host beim Start geprüft
-  actions?: readonly string[]   // erlaubte invoke-Aktionen
-  secrets?: readonly string[]   // Namen der secretRefs in der Config
-  size: { rows: 1 | 2 | 3 | 4 } // Raster der Seitenleiste
+  configSchema: ZodType<Config>   // ohne Secrets; der Host parst jede Config damit
+  defaults: Config                // muss configSchema bestehen
+  fields: readonly FieldSpec[]    // Einstellungsdialog, generisch
+  secrets?: readonly string[]     // Keys der Felder mit kind "secret"
+  actions?: Record<string, ZodType>  // erlaubte invoke-Aktionen mit Payload-Schema
+  maxInstances?: number
 }
-
-export interface ProviderContext<Config, Data> {
-  config: Config
-  getSecret(ref: string): Promise<string | null>
-  publish(state: Partial<WidgetState<Data>>): void
-  fetch: typeof globalThis.fetch // vom Host bereitgestellt, im Main-Prozess
-  log(level: 'debug' | 'info' | 'warn' | 'error', message: string): void
-}
-
-export interface WidgetProvider<Config, Data> {
-  start(ctx: ProviderContext<Config, Data>): void | Promise<void>
-  stop(): void | Promise<void>
-  refresh?(): Promise<void>
-  invoke?(action: string, payload: unknown): Promise<unknown>
-}
-
-// View.svelte bekommt als Props: { state: WidgetState<Data>, invoke(action, payload) }
 ```
 
+## Provider
+
+```ts
+type ProviderFactory<Config, Data> = (ctx: ProviderContext<Config, Data>) => WidgetProvider
+
+interface ProviderContext<Config, Data> {
+  instanceId: string
+  config: Config                  // geprüft, ohne Secrets
+  getSecret(key): Promise<string | null>   // nur Keys aus manifest.secrets
+  publish(state: Partial<WidgetState<Data>>): void
+  fetch(url: string, init?): Promise<Response>  // nur http/https, Session persist:widgets, 15 s, credentials: 'omit' als Standard
+  log(level, message): void       // Host entfernt Query-Strings und Secret-Werte
+  signal: AbortSignal             // abgebrochen bei stop (Config-, Secret-, Aktivierungsänderung, Entfernen, Beenden)
+}
+
+interface WidgetProvider {
+  start(): void | Promise<void>   // max. 10 s, danach gilt der Start als fehlgeschlagen
+  stop(): void | Promise<void>    // max. 3 s
+  refresh?(): void | Promise<void>
+  invoke?(action: string, payload: unknown): Promise<unknown>  // Payload bereits geprüft
+}
+```
+
+`publish`: fehlender `status` heißt `ok`; `ok` ohne `updatedAt` setzt die aktuelle Zeit und löscht `error`. `data` max. 64 KB JSON, sonst Status `error`. Der Host sendet höchstens 4 Ereignisse pro Sekunde und Instanz (das letzte gewinnt).
+
+## View
+
+```ts
+interface WidgetViewProps<Config, Data> {
+  state: WidgetState<Data>
+  config: Config
+  title: string | null
+  invoke: (action: string, payload?: unknown) => Promise<unknown>
+}
+```
+
+Hinweis Svelte 5: Die Prop `state` kollidiert mit der Rune `$state`. In Views umbenennen: `const { state: widget, invoke } = $props()`.
+
+## Registry
+
+```ts
+// registry.main.ts
+export const mainRegistry: readonly MainRegistryEntry[] = [defineWidget(manifest, createProvider)]
+// registry.ui.ts
+export const uiRegistry: readonly UiRegistryEntry[] = [{ manifest, View }]
+```
+
+## Änderungen an apiVersion 1 vor der ersten Veröffentlichung (2026-11-30, M5)
+
+apiVersion bleibt 1, weil noch nichts veröffentlicht ist (Ausnahme zu Regel 8 in `AGENTS.md`, mit build-engineer abgestimmt):
+
+| Änderung | Grund | Kompatibel |
+|---|---|---|
+| `MainRegistryEntry.manifest` ist `WidgetManifest<unknown>` statt `WidgetManifest<never>` | echte Manifeste ließen sich nur mit Cast eintragen (`defaults: Config` ist nicht `never`) | ja |
+| neue Funktion `defineWidget(manifest, createProvider)` | prüft, dass Manifest und Provider denselben Config-Typ haben | ja (neu) |
+| `WidgetViewProps.invoke` ist eine Property statt einer Methode | Views destrukturieren `invoke` aus `$props()`; als Methode meldet ESLint `unbound-method` | ja (gleiche Signatur) |
+
+`createProvider` bleibt im Registry-Eintrag `ProviderFactory<never, unknown>`; der Host ruft ihn nur mit einer Config auf, die das `configSchema` desselben Eintrags geparst hat (ein dokumentierter Cast im WidgetHost).
+
 ## Offene Punkte
-- Wie die App die Widgets findet (statische Registry `widgets/index.ts` oder Glob-Import beim Build).
-- Versionsprüfung zwischen App und Widget-Repo.
-- Größen-Raster der Seitenleiste (F20).
+
+- Versionsprüfung zwischen App und Widget-Repo (heute: gleicher Build, ADR-0005 im App-Repo).
+- Gemeinsame UI-Bausteine für Views (LED, Knopf) statt CSS je View.

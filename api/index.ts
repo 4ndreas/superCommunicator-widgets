@@ -144,14 +144,31 @@ export interface WidgetViewProps<Config, Data> {
   config: Config
   /** Optional title set by the user. */
   title: string | null
-  invoke(action: string, payload?: unknown): Promise<unknown>
+  /** Property, not method: Views destructure it from $props(). */
+  invoke: (action: string, payload?: unknown) => Promise<unknown>
 }
 
 // ---------------------------------------------------------------------------
 // Registry entries (see registry.main.ts and registry.ui.ts)
 // ---------------------------------------------------------------------------
 
+/**
+ * Type-erased entry of the main registry. `manifest` is `WidgetManifest<unknown>`
+ * so real manifests fit without a cast (Config only appears in output
+ * positions there). `createProvider` stays `never` because its context
+ * parameter is contravariant; the host calls it only with a config parsed by
+ * the `configSchema` of the same entry. Use `defineWidget()` to build entries:
+ * it checks that manifest and provider agree on Config.
+ */
 export interface MainRegistryEntry {
-  manifest: WidgetManifest<never>
+  manifest: WidgetManifest<unknown>
   createProvider: ProviderFactory<never, unknown>
+}
+
+/** Builds a registry entry; manifest and provider must share the Config type. */
+export function defineWidget<Config, Data>(
+  manifest: WidgetManifest<Config>,
+  createProvider: ProviderFactory<Config, Data>,
+): MainRegistryEntry {
+  return { manifest, createProvider }
 }

@@ -5,6 +5,14 @@
  */
 import type { Component } from 'svelte'
 import type { WidgetManifest, WidgetViewProps } from './api'
+import { manifest as clock } from './widgets/clock/manifest'
+import ClockView from './widgets/clock/View.svelte'
+import { manifest as mqttButtons } from './widgets/mqtt-buttons/manifest'
+import MqttButtonsView from './widgets/mqtt-buttons/View.svelte'
+import { manifest as onlineCheck } from './widgets/online-check/manifest'
+import OnlineCheckView from './widgets/online-check/View.svelte'
+import { manifest as tailscale } from './widgets/tailscale/manifest'
+import TailscaleView from './widgets/tailscale/View.svelte'
 
 export interface UiRegistryEntry {
   manifest: WidgetManifest<unknown>
@@ -12,4 +20,9 @@ export interface UiRegistryEntry {
   View: Component<WidgetViewProps<never, never>>
 }
 
-export const uiRegistry: readonly UiRegistryEntry[] = []
+export const uiRegistry: readonly UiRegistryEntry[] = [
+  { manifest: clock, View: ClockView },
+  { manifest: onlineCheck, View: OnlineCheckView },
+  { manifest: tailscale, View: TailscaleView },
+  { manifest: mqttButtons, View: MqttButtonsView },
+]
