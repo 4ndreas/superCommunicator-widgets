@@ -17,6 +17,8 @@ export function fakeCtx<Config, Data>(
     secrets?: Record<string, string>
     fetch?: (url: string, init?: RequestInit) => Promise<Response>
     instanceId?: string
+    /** Folder for ctx.dataDir (tests pass a temp dir); default: none (''). */
+    dataDir?: string
   } = {},
 ): FakeCtx<Config, Data> {
   const abort = new AbortController()
@@ -26,6 +28,7 @@ export function fakeCtx<Config, Data>(
     instanceId: opts.instanceId ?? 'w-test01',
     config,
     signal: abort.signal,
+    dataDir: opts.dataDir ?? '',
     abort,
     states,
     logs,

@@ -11,7 +11,7 @@ Stand: 2026-11-30 (M5). Quelle der Wahrheit ist `api/index.ts`; Spezifikation im
 | View | `widgets/<typ>/View.svelte` | UI | nur Props (`state`, `config`, `title`, `invoke`), CSS-Variablen der App, kein Netzwerk, keine Secrets |
 | Registries | `registry.main.ts`, `registry.ui.ts` | Main bzw. UI | |
 
-Hilfsfunktionen, die die View braucht (Formatierung, Parser), stehen im Manifest, weil nur `manifest.ts` und `*.svelte` im UI-Typecheck der App liegen (`tsconfig.web.json`). Reine Main-Hilfen liegen in `widgets/_shared/`: `poll.ts` (Intervall mit Backoff), `body.ts` (`readTextLimited`/`readJsonLimited`: Antwortkörper begrenzt lesen, Standard 1 MB; statt `res.text()`/`res.json()` verwenden).
+Hilfsfunktionen, die die View braucht (Formatierung, Parser), stehen im Manifest, weil nur `manifest.ts` und `*.svelte` im UI-Typecheck der App liegen (`tsconfig.web.json`). Gemeinsamer View-Code mehrerer Widgets: `widgets/_shared/usage/` (`manifest.ts` mit reinen Funktionen, `UsageRows.svelte`). Der Dateiname `manifest.ts` ist nur dem Include-Muster des UI-Typechecks geschuldet (F58). Reine Main-Hilfen liegen in `widgets/_shared/`: `watch.ts` (Ordner beobachten mit Polling als Rückfall), `poll.ts` (Intervall mit Backoff), `body.ts` (`readTextLimited`/`readJsonLimited`: Antwortkörper begrenzt lesen, Standard 1 MB; statt `res.text()`/`res.json()` verwenden).
 
 ## Manifest
 
@@ -28,6 +28,8 @@ interface WidgetManifest<Config> {
   secrets?: readonly string[]     // Keys der Felder mit kind "secret"
   actions?: Record<string, ZodType>  // erlaubte invoke-Aktionen mit Payload-Schema
   maxInstances?: number
+  viewWhenUnconfigured?: boolean  // View auch im Zustand unconfigured zeigen (Einrichtungsanleitung)
+  pathFields?: readonly string[]  // Config-Felder mit lokalen Pfaden; Profil-Import setzt sie auf ''
 }
 ```
 
@@ -44,6 +46,7 @@ interface ProviderContext<Config, Data> {
   fetch(url: string, init?): Promise<Response>  // nur http/https, Session persist:widgets, 15 s, credentials: 'omit' als Standard
   log(level, message): void       // Host entfernt Query-Strings und Secret-Werte
   signal: AbortSignal             // abgebrochen bei stop (Config-, Secret-, Aktivierungsänderung, Entfernen, Beenden)
+  dataDir: string                 // userData/widgets/<type>/, vom Host angelegt (0700), je Typ geteilt, keine Secrets
 }
 
 interface WidgetProvider {
@@ -87,6 +90,9 @@ apiVersion bleibt 1, weil noch nichts veröffentlicht ist (Ausnahme zu Regel 8 i
 | `MainRegistryEntry.manifest` ist `WidgetManifest<unknown>` statt `WidgetManifest<never>` | echte Manifeste ließen sich nur mit Cast eintragen (`defaults: Config` ist nicht `never`) | ja |
 | neue Funktion `defineWidget(manifest, createProvider)` | prüft, dass Manifest und Provider denselben Config-Typ haben | ja (neu) |
 | `WidgetViewProps.invoke` ist eine Property statt einer Methode | Views destrukturieren `invoke` aus `$props()`; als Methode meldet ESLint `unbound-method` | ja (gleiche Signatur) |
+| neu `ProviderContext.dataDir` (M5 Usage) | beschreibbarer Ordner je Typ, z.B. für das Statusline-Skript von `claude-usage` | ja (neu) |
+| neu `WidgetManifest.pathFields` (Security-Review M1) | Pfade eines anderen Rechners nicht per Profil-Import übernehmen | ja (optional) |
+| neu `WidgetManifest.viewWhenUnconfigured` (M5 Usage) | Einrichtungsanleitung in der View, solange keine Daten da sind; die App muss das Flag in der Karte auswerten (F55) | ja (optional) |
 
 `createProvider` bleibt im Registry-Eintrag `ProviderFactory<never, unknown>`; der Host ruft ihn nur mit einer Config auf, die das `configSchema` desselben Eintrags geparst hat (ein dokumentierter Cast im WidgetHost).
 

@@ -1,0 +1,7 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000002",
+  "transcript_path": "/home/example/.claude/projects/example-project/00000002.jsonl",
+  "cwd": "/home/example/projects/example-project",
+  "model": { "id": "claude-sonnet-example", "display_name": "Sonnet" },
+  "context_window": { "used_percentage": null }
+}

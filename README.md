@@ -2,7 +2,7 @@
 
 Alle Widgets für die Seitenleiste von [superCommunicator](../superCommunicator), plus die gemeinsame Widget-API.
 
-Status: **M5 in Arbeit.** Fertig: Widget-API (apiVersion 1) und die Widgets `clock`, `online-check`, `tailscale`, `mqtt-buttons`. Die übrigen folgen (siehe `TODO.md` im App-Repo).
+Status: **M5 in Arbeit.** Fertig: Widget-API (apiVersion 1) und die Widgets `clock`, `online-check`, `tailscale`, `mqtt-buttons`, `claude-usage`, `codex-usage`. Die übrigen folgen (siehe `TODO.md` im App-Repo).
 
 ## Einbindung
 
@@ -34,6 +34,8 @@ docs/widget-api.md   Schnittstelle (apiVersion 1)
 | HTTP/TCP-Check | `online-check` | Status-Code, Latenz | fertig, [README](widgets/online-check/README.md) |
 | Tailscale | `tailscale` | `tailscale status --json` | fertig, [README](widgets/tailscale/README.md) |
 | MQTT-Buttons | `mqtt-buttons` | Topic mit Payload senden | fertig, [README](widgets/mqtt-buttons/README.md) |
+| Claude-Nutzung | `claude-usage` | Statusline von Claude Code | fertig, [README](widgets/claude-usage/README.md) |
+| Codex-Nutzung | `codex-usage` | `~/.codex/sessions/**/rollout-*.jsonl` | fertig, [README](widgets/codex-usage/README.md) |
 
 Geplant:
 
@@ -42,8 +44,6 @@ Geplant:
 | Node-RED-Buttons | HTTP-In-Nodes |
 | Home Assistant | WebSocket-API |
 | Kalender | ICS-Geheimadressen |
-| Claude-Usage | offizielle Statusline-Schnittstelle |
-| Codex-Usage | lokale Session-Dateien |
 | Web-Widget | z.B. Grafana-Panel in eigener Session |
 
 ## Abhängigkeiten

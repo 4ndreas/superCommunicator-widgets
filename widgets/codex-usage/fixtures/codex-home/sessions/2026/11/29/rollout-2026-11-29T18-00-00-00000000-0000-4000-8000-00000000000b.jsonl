@@ -1,0 +1,2 @@
+{"timestamp":"2026-11-29T18:00:00.000Z","type":"session_meta","payload":{"id":"00000000-0000-4000-8000-00000000000b","cli_version":"0.45.0"}}
+{"timestamp":"2026-11-29T18:10:00.000Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"primary":{"used_percent":55.0,"window_minutes":300,"resets_in_seconds":3600},"secondary":{"used_percent":20.0,"window_minutes":10080,"resets_in_seconds":259200}}}}

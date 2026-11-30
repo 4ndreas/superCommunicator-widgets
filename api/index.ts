@@ -93,8 +93,19 @@ export interface WidgetManifest<Config = Record<string, unknown>> {
    * rejects unknown actions and invalid payloads before the provider sees them.
    */
   actions?: Readonly<Record<string, ZodType>>
+  /**
+   * Keys of config fields holding local file system paths. A profile import
+   * resets them to '' (paths of another machine are not taken over).
+   */
+  pathFields?: readonly string[]
   /** Max. instances of this type in the sidebar (default unlimited). */
   maxInstances?: number
+  /**
+   * The View is shown in the `unconfigured` state as well (e.g. setup
+   * instructions with data from the provider). Default: the app shows only
+   * the error text and an "Einrichten" button.
+   */
+  viewWhenUnconfigured?: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -118,6 +129,12 @@ export interface ProviderContext<Config, Data> {
   log(level: LogLevel, message: string): void
   /** Aborted when the provider stops (config change, disable, remove, quit). */
   readonly signal: AbortSignal
+  /**
+   * Writable folder of this widget type, `userData/widgets/<type>/`, created
+   * by the app (mode 0700). Shared by all instances of the type. Never put
+   * secrets there.
+   */
+  readonly dataDir: string
 }
 
 export interface WidgetProvider {

@@ -4,8 +4,12 @@
  * Add new widgets with defineWidget(manifest, createProvider).
  */
 import { defineWidget, type MainRegistryEntry } from './api'
+import { manifest as claudeUsage } from './widgets/claude-usage/manifest'
+import { createProvider as claudeUsageProvider } from './widgets/claude-usage/provider'
 import { manifest as clock } from './widgets/clock/manifest'
 import { createProvider as clockProvider } from './widgets/clock/provider'
+import { manifest as codexUsage } from './widgets/codex-usage/manifest'
+import { createProvider as codexUsageProvider } from './widgets/codex-usage/provider'
 import { manifest as mqttButtons } from './widgets/mqtt-buttons/manifest'
 import { createProvider as mqttButtonsProvider } from './widgets/mqtt-buttons/provider'
 import { manifest as onlineCheck } from './widgets/online-check/manifest'
@@ -18,4 +22,6 @@ export const mainRegistry: readonly MainRegistryEntry[] = [
   defineWidget(onlineCheck, onlineCheckProvider),
   defineWidget(tailscale, tailscaleProvider),
   defineWidget(mqttButtons, mqttButtonsProvider),
+  defineWidget(claudeUsage, claudeUsageProvider),
+  defineWidget(codexUsage, codexUsageProvider),
 ]
