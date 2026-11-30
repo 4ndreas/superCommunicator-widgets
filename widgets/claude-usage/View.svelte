@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { WidgetViewProps } from '../../api'
   import UsageRows from '../_shared/usage/UsageRows.svelte'
+  import { clockTime } from '../_shared/usage/manifest'
   import type { ClaudeUsageConfig, ClaudeUsageData } from './manifest'
 
   const { state: widget }: WidgetViewProps<ClaudeUsageConfig, ClaudeUsageData> = $props()
@@ -10,6 +11,7 @@
   const setup = $derived(data?.setup ?? null)
   const needsSetup = $derived(widget.status === 'unconfigured' || windows.length === 0)
   let copied = $state(false)
+  const lastRun = $derived(clockTime(data?.lastRunAt ?? null))
 
   function selectAll(event: Event): void {
     const el = event.currentTarget
@@ -33,13 +35,22 @@
 <div class="claude-usage">
   {#if windows.length > 0}
     <UsageRows {windows} />
-    {#if data?.source}
-      <p class="source">{data.source}</p>
-    {/if}
+  {/if}
+  {#if (data?.source ?? lastRun) !== null}
+    <p class="source">
+      {[
+        data?.source,
+        lastRun ? `Statusline zuletzt ${lastRun}` : null,
+        data?.limitsPresent === false && windows.length > 0 ? 'letzter Lauf ohne Limits' : null,
+        data?.claudeVersion ? `Claude Code ${data.claudeVersion}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+    </p>
   {/if}
 
-  {#if setup}
-    <details class="setup" open={needsSetup}>
+  {#if setup && needsSetup}
+    <details class="setup" open>
       <summary>Einrichtung</summary>
       {#if setup.settingsJson}
         <ol>
@@ -70,8 +81,11 @@
         </p>
       {/if}
       <p class="hint">
-        Claude Code neu starten. Node.js muss installiert sein. Limits liefert Claude Code nur mit
-        einem claude.ai Pro- oder Max-Abo und erst nach der ersten Antwort einer Sitzung.
+        Claude Code neu starten und den Ordner als vertrauenswürdig bestätigen; unten muss eine
+        Statuszeile wie "Opus · 5h 12% · 7d 6%" erscheinen. Node.js muss installiert sein. Unter
+        Windows nutzt Claude Code Git Bash, sonst PowerShell. Limits liefert Claude Code nur mit
+        einem claude.ai Pro- oder Max-Login und erst nach der ersten Antwort einer Sitzung. Bleibt
+        die Zeile leer: <code>claude --debug</code> zeigt Fehler des Befehls.
       </p>
     </details>
   {/if}

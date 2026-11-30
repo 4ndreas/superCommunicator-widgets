@@ -26,6 +26,12 @@ export interface ClaudeSetup {
 
 export interface ClaudeUsageData extends UsageData {
   setup: ClaudeSetup | null
+  /** ISO time of the last statusline run (null = never ran). */
+  lastRunAt: string | null
+  /** Did the last run contain rate limits? null = unknown. */
+  limitsPresent: boolean | null
+  /** Claude Code version from the statusline input, if any. */
+  claudeVersion: string | null
 }
 
 /** Window keys of the statusline `rate_limits` object and their length in minutes. */
@@ -51,7 +57,7 @@ export const manifest: WidgetManifest<ClaudeUsageConfig> = {
       min: 1,
       max: 1440,
       step: 5,
-      help: 'Ältere Daten zeigen "Stand HH:MM". Die Statusline schreibt nur, solange Claude Code läuft.',
+      help: 'Ältere Daten zeigen "Stand HH:MM". Einrichtung: in ~/.claude/settings.json "statusLine": { "type": "command", "command": "node \\"<Pfad>/statusline.mjs\\"" }. Pfad unter Windows C:/Users/<Name>/AppData/Roaming/superCommunicator/widgets/claude-usage, unter Linux ~/.config/superCommunicator/widgets/claude-usage. Den exakten Eintrag zeigt die Karte, solange keine Werte da sind.',
     },
   ],
   actions: { refresh: NoPayload },

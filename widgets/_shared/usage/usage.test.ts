@@ -7,6 +7,7 @@ import {
   normalizePercent,
   normalizeResetsAt,
   standText,
+  whenText,
   usageLevel,
   usageRow,
   windowLabel,
@@ -96,5 +97,9 @@ describe('usage helpers', () => {
     expect(isStale('2026-11-30T09:15:00Z', now, 30)).toBe(true)
     expect(isStale(null, now, 30)).toBe(true)
     expect(standText(new Date(2026, 10, 30, 9, 5).toISOString())).toBe('Stand 09:05')
+    const today = new Date(2026, 10, 30, 18, 0).getTime()
+    expect(whenText(new Date(2026, 10, 30, 14, 23).toISOString(), today)).toBe('14:23')
+    expect(whenText(new Date(2026, 10, 29, 14, 23).toISOString(), today)).toBe('29.11. 14:23')
+    expect(whenText(null, today)).toBeNull()
   })
 })

@@ -32,6 +32,8 @@ export type CodexUsageConfig = z.infer<typeof configSchema>
 export interface CodexUsageData extends UsageData {
   /** Folder that was searched (for hints). */
   sessionsDir: string
+  /** mtime (ISO) of the newest rollout file; shows whether the file or the event is old. */
+  newestFileAt: string | null
 }
 
 export const manifest: WidgetManifest<CodexUsageConfig> = {

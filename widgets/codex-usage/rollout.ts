@@ -26,7 +26,12 @@ import {
   type UsageWindow,
 } from '../_shared/usage/manifest'
 
-export const TAIL_BYTES = 256 * 1024
+/** Chunk size when reading a file backwards. */
+export const CHUNK_BYTES = 256 * 1024
+/** Max. bytes read from the end of one file while looking for the last event. */
+export const MAX_SCAN_BYTES = 16 * 1024 * 1024
+/** Kept for readTailLines (tests, diagnostics). */
+export const TAIL_BYTES = CHUNK_BYTES
 export const MAX_FILES = 5
 export const MAX_DAY_DIRS = 31
 export const MAX_CANDIDATES = 300
@@ -73,15 +78,24 @@ async function rolloutsIn(dir: string): Promise<string[]> {
   }
 }
 
+export interface RolloutFile {
+  file: string
+  /** Modification time in ms. */
+  mtime: number
+}
+
 /**
- * Newest rollout files (by mtime) in sessions/YYYY/MM/DD (newest days first,
- * max. MAX_DAY_DIRS days) plus files directly in sessions/. Compressed
- * cold files (*.jsonl.zst) are skipped: they are old by definition.
+ * Newest rollout files by mtime. Candidates: files directly in sessions/ plus
+ * sessions/YYYY/MM/DD of the newest MAX_DAY_DIRS day folders. Codex puts a
+ * session into the folder of its START day (local time) and appends to it
+ * for as long as it runs or is resumed, so a long session can sit in an old
+ * folder with a new mtime: the order comes from mtime, never from the path.
+ * Compressed cold files (*.jsonl.zst, untouched for 7 days) are skipped.
  */
-export async function findRolloutFiles(
+export async function findRolloutFilesWithTime(
   sessionsDir: string,
   maxFiles: number = MAX_FILES,
-): Promise<string[]> {
+): Promise<RolloutFile[]> {
   const candidates = await rolloutsIn(sessionsDir)
   let days = 0
   outer: for (const y of await subdirsDesc(sessionsDir)) {
@@ -102,10 +116,17 @@ export async function findRolloutFiles(
     }),
   )
   return stats
-    .filter((s): s is { file: string; mtime: number } => s !== null)
+    .filter((s): s is RolloutFile => s !== null)
     .sort((a, b) => b.mtime - a.mtime)
     .slice(0, maxFiles)
-    .map((s) => s.file)
+}
+
+/** Paths only (see findRolloutFilesWithTime). */
+export async function findRolloutFiles(
+  sessionsDir: string,
+  maxFiles: number = MAX_FILES,
+): Promise<string[]> {
+  return (await findRolloutFilesWithTime(sessionsDir, maxFiles)).map((f) => f.file)
 }
 
 /** Last `maxBytes` of a file as complete lines (a cut first line is dropped). */
@@ -198,27 +219,102 @@ export function limitsToWindows(
   return out
 }
 
-/** Latest usage across the newest rollout files, or null when none has limits. */
+/**
+ * Last usable token_count event of one file, read backwards in chunks of
+ * CHUNK_BYTES up to MAX_SCAN_BYTES (big tool outputs between two events do
+ * not hide the last one). Lines are parsed one by one from the end and
+ * dropped unless they are token_count events (see tokenCountLimits).
+ */
+export async function lastEventInFile(
+  file: string,
+  maxScan: number = MAX_SCAN_BYTES,
+  chunk: number = CHUNK_BYTES,
+): Promise<{ windows: UsageWindow[]; timestamp: string | null; plan: string | null } | null> {
+  const handle = await fs.open(file, 'r')
+  try {
+    const { size } = await handle.stat()
+    let end = size
+    let carry = Buffer.alloc(0)
+    const stop = Math.max(0, size - maxScan)
+    while (end > stop) {
+      const start = Math.max(stop, end - chunk)
+      const buf = Buffer.alloc(end - start)
+      await handle.read(buf, 0, buf.length, start)
+      const data = Buffer.concat([buf, carry])
+      let lineEnd = data.length
+      // Walk complete lines from the back; the part before the first \n stays as carry.
+      for (let i = data.length - 1; i >= 0; i--) {
+        if (data[i] !== 0x0a) continue
+        const hit = parseHit(data.subarray(i + 1, lineEnd))
+        if (hit) return hit
+        lineEnd = i
+      }
+      carry = data.subarray(0, lineEnd)
+      end = start
+      if (start === 0) {
+        // First line of the file.
+        return parseHit(carry)
+      }
+    }
+    return null
+  } finally {
+    await handle.close()
+  }
+}
+
+function parseHit(
+  bytes: Buffer,
+): { windows: UsageWindow[]; timestamp: string | null; plan: string | null } | null {
+  if (bytes.length === 0) return null
+  const hit = tokenCountLimits(bytes.toString('utf8'))
+  if (!hit) return null
+  const windows = limitsToWindows(hit.rateLimits, hit.timestamp)
+  if (windows.length === 0) return null
+  const plan = typeof hit.rateLimits.plan_type === 'string' ? hit.rateLimits.plan_type : null
+  return { windows, timestamp: hit.timestamp, plan }
+}
+
+export interface CodexUsageScan extends UsageData {
+  /** mtime (ISO) of the newest rollout file: diagnostics, file vs. event age. */
+  newestFileAt: string | null
+}
+
+/**
+ * Newest token_count event with limits across the given files: every file
+ * is scanned (backwards, stops at its last event) and the event with the
+ * newest line timestamp wins, so two parallel sessions or a resumed old
+ * session cannot hide the latest values.
+ */
 export async function latestUsage(files: readonly string[]): Promise<UsageData | null> {
+  let best: { windows: UsageWindow[]; timestamp: string | null; plan: string | null } | null = null
   for (const file of files) {
-    let lines: string[]
+    let hit
     try {
-      lines = await readTailLines(file)
+      hit = await lastEventInFile(file)
     } catch {
       continue
     }
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const hit = tokenCountLimits(lines[i] ?? '')
-      if (!hit) continue
-      const windows = limitsToWindows(hit.rateLimits, hit.timestamp)
-      if (windows.length === 0) continue
-      const plan = typeof hit.rateLimits.plan_type === 'string' ? hit.rateLimits.plan_type : null
-      return {
-        windows,
-        capturedAt: hit.timestamp,
-        source: plan ? `Codex · ${plan.slice(0, 24)}` : 'Codex',
-      }
-    }
+    if (!hit) continue
+    const t = hit.timestamp ? Date.parse(hit.timestamp) : Number.NEGATIVE_INFINITY
+    const bestT = best?.timestamp ? Date.parse(best.timestamp) : Number.NEGATIVE_INFINITY
+    if (!best || t > bestT) best = hit
   }
-  return null
+  if (!best) return null
+  return {
+    windows: best.windows,
+    capturedAt: best.timestamp,
+    source: best.plan ? `Codex · ${best.plan.slice(0, 24)}` : 'Codex',
+  }
+}
+
+/** latestUsage over the newest files of a sessions folder, plus diagnostics. */
+export async function scanSessions(
+  sessionsDir: string,
+  maxFiles: number = MAX_FILES,
+): Promise<CodexUsageScan | null> {
+  const files = await findRolloutFilesWithTime(sessionsDir, maxFiles)
+  const usage = await latestUsage(files.map((f) => f.file))
+  if (!usage) return null
+  const newest = files[0]
+  return { ...usage, newestFileAt: newest ? new Date(newest.mtime).toISOString() : null }
 }

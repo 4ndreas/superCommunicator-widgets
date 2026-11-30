@@ -17,6 +17,8 @@ export interface WatchOptions {
   pollMs: number
   signal: AbortSignal
   onChange: () => void
+  /** The watcher failed (e.g. folder deleted); polling continues. */
+  onError?: () => void
 }
 
 export function watchFolder(opts: WatchOptions): { watching: boolean } {
@@ -38,6 +40,7 @@ export function watchFolder(opts: WatchOptions): { watching: boolean } {
     watcher.on('error', () => {
       watcher?.close()
       watcher = null
+      opts.onError?.()
     })
   } catch {
     watcher = null

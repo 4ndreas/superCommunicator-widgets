@@ -7,7 +7,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { ProviderFactory, WidgetProvider } from '../../api'
-import { isStale } from '../_shared/usage/manifest'
+import { clockTime, isStale } from '../_shared/usage/manifest'
 import { watchFolder } from '../_shared/watch'
 import type { ClaudeUsageConfig, ClaudeUsageData, ClaudeSetup } from './manifest'
 import { buildSetup, DATA_NAME, installScript } from './setup'
@@ -18,7 +18,13 @@ export const POLL_MS = 15_000
 export const STALE_CHECK_MS = 60_000
 
 export const SETUP_HINT =
-  'Noch keine Daten von Claude Code. Statusline in ~/.claude/settings.json eintragen (Anleitung im Widget bzw. in der README).'
+  'Noch keine Daten von Claude Code. Statusline in ~/.claude/settings.json eintragen (Anleitung unten). Prüfe: steht unten in Claude Code eine Statuszeile?'
+
+/** File exists, the script runs, but Claude Code never delivered limits. */
+export function noLimitsText(lastRunAt: string | null): string {
+  const t = clockTime(lastRunAt)
+  return `Statusline läuft${t ? ` (zuletzt ${t})` : ''}, aber Claude Code liefert keine Limits. Nur mit claude.ai Pro/Max-Login, erst nach der ersten Antwort einer Sitzung.`
+}
 
 export function createClaudeUsageProvider(
   platform: NodeJS.Platform = process.platform,
@@ -33,7 +39,18 @@ export function createClaudeUsageProvider(
 
     const publishCurrent = (): void => {
       if (!last || ctx.signal.aborted) return
-      const stale = isStale(last.capturedAt, now(), ctx.config.staleAfterMin)
+      if (last.windows.length === 0) {
+        ctx.publish({
+          status: 'unconfigured',
+          data: last,
+          updatedAt: null,
+          error: noLimitsText(last.lastRunAt),
+        })
+        return
+      }
+      // Old values (last run without limits, or Claude Code idle): "Stand HH:MM".
+      const stale =
+        last.limitsPresent === false || isStale(last.capturedAt, now(), ctx.config.staleAfterMin)
       ctx.publish({
         status: stale ? 'stale' : 'ok',
         data: last,
@@ -52,7 +69,15 @@ export function createClaudeUsageProvider(
         lastMtime = -1
         ctx.publish({
           status: 'unconfigured',
-          data: { windows: [], capturedAt: null, source: null, setup },
+          data: {
+            windows: [],
+            capturedAt: null,
+            source: null,
+            setup,
+            lastRunAt: null,
+            limitsPresent: null,
+            claudeVersion: null,
+          },
           error: SETUP_HINT,
         })
         return
@@ -69,7 +94,15 @@ export function createClaudeUsageProvider(
           new Date(stat.mtimeMs).toISOString(),
         )
         if (!parsed) throw new Error('invalid')
-        last = { ...parsed, setup }
+        last = {
+          windows: parsed.windows,
+          capturedAt: parsed.limitsAt,
+          source: parsed.model,
+          setup,
+          lastRunAt: parsed.lastRunAt,
+          limitsPresent: parsed.limitsPresent,
+          claudeVersion: parsed.claudeVersion,
+        }
         publishCurrent()
       } catch {
         ctx.publish({ status: 'error', error: 'statusline.json ist nicht lesbar.' })

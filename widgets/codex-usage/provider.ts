@@ -10,7 +10,7 @@ import { Poller } from '../_shared/poll'
 import { isStale } from '../_shared/usage/manifest'
 import { watchFolder } from '../_shared/watch'
 import type { CodexUsageConfig, CodexUsageData } from './manifest'
-import { findRolloutFiles, latestUsage, resolveCodexHome } from './rollout'
+import { resolveCodexHome, scanSessions } from './rollout'
 
 export function createCodexUsageProvider(
   env: Readonly<Record<string, string | undefined>> = process.env,
@@ -24,7 +24,9 @@ export function createCodexUsageProvider(
     const ensureWatch = (): void => {
       if (watching || ctx.signal.aborted || !fs.existsSync(sessionsDir)) return
       watching = true
-      watchFolder({
+      // Recursive watch (Windows, macOS; Linux since Node 20). Polling every
+      // intervalSec runs anyway (Poller), so a failing watcher only costs latency.
+      const w = watchFolder({
         dir: sessionsDir,
         recursive: true,
         debounceMs: 2000,
@@ -33,7 +35,11 @@ export function createCodexUsageProvider(
         onChange: () => {
           void poller.trigger()
         },
+        onError: () => {
+          watching = false
+        },
       })
+      watching = w.watching
     }
 
     const poller = new Poller({
@@ -49,7 +55,7 @@ export function createCodexUsageProvider(
           return true
         }
         ensureWatch()
-        const usage = await latestUsage(await findRolloutFiles(sessionsDir))
+        const usage = await scanSessions(sessionsDir)
         if (ctx.signal.aborted) return true
         if (!usage) {
           ctx.publish({

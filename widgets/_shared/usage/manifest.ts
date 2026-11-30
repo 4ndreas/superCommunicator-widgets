@@ -173,13 +173,31 @@ export function msUntilNextMinute(nowMs: number): number {
   return MIN_MS - (nowMs % MIN_MS) + 50
 }
 
+/** "14:05" in local time, null for missing or invalid times. */
+export function clockTime(iso: string | null): string | null {
+  if (!iso) return null
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? null : `${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
+/** "14:05" today, otherwise "29.11. 14:05" (local time); null for missing times. */
+export function whenText(iso: string | null, nowMs: number): string | null {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  const n = new Date(nowMs)
+  const time = `${two(d.getHours())}:${two(d.getMinutes())}`
+  const sameDay =
+    d.getFullYear() === n.getFullYear() &&
+    d.getMonth() === n.getMonth() &&
+    d.getDate() === n.getDate()
+  return sameDay ? time : `${two(d.getDate())}.${two(d.getMonth() + 1)}. ${time}`
+}
+
 /** "Stand 14:05" for status lines. */
 export function standText(iso: string | null): string {
-  if (!iso) return 'Stand unbekannt'
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime())
-    ? 'Stand unbekannt'
-    : `Stand ${two(d.getHours())}:${two(d.getMinutes())}`
+  const t = clockTime(iso)
+  return t ? `Stand ${t}` : 'Stand unbekannt'
 }
 
 /** true when `capturedAt` is older than `staleAfterMin` minutes. */
