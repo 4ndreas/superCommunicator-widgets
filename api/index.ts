@@ -36,14 +36,7 @@ export interface WidgetState<Data = unknown> {
 // ---------------------------------------------------------------------------
 
 export type FieldKind =
-  | 'text'
-  | 'url'
-  | 'number'
-  | 'boolean'
-  | 'select'
-  | 'secret'
-  | 'textarea'
-  | 'list'
+  'text' | 'url' | 'number' | 'boolean' | 'select' | 'secret' | 'textarea' | 'list'
 
 export interface FieldSpec {
   /** Key in the widget config (top level). */

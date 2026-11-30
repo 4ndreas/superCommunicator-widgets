@@ -15,4 +15,17 @@ Es gelten alle Regeln aus `../superCommunicator/AGENTS.md` (Leitplanken, Arbeits
 
 ## Befehle
 
-Folgen mit dem Gerüst in M5.
+Dieses Repo hat keine eigene Toolchain. Gearbeitet wird im App-Checkout, wo es als Git-Submodul unter `external/widgets` und als npm-Workspace `@supercommunicator/widgets` eingebunden ist (ADR-0005 im App-Repo). Alle Befehle im App-Repo ausführen; sie decken `external/widgets/**` mit ab:
+
+```
+npm run lint          # ESLint inkl. external/widgets
+npm run typecheck     # tsc (Manifeste, Provider, Tests) und svelte-check (Views)
+npm test              # Vitest inkl. external/widgets/**/*.test.ts
+npm run dev           # App mit Widgets im Dev-Modus
+```
+
+- Exporte: `@supercommunicator/widgets/api`, `/registry.main`, `/registry.ui` (TypeScript-Quellen, die App bündelt sie).
+- Innerhalb dieses Repos relativ importieren (`../../api`), nicht über den Paketnamen.
+- Neues Widget: Ordner `widgets/<typ>/`, Einträge in `registry.main.ts` und `registry.ui.ts`.
+- Widget-eigene npm-Pakete als `dependencies` in **dieser** `package.json` eintragen, aber im App-Repo installieren (`npm install <paket> -w @supercommunicator/widgets`), damit das Lockfile der App sie enthält. Sie bleiben im Main-Build extern und landen über den Workspace im Release.
+- Tests liegen neben dem Widget (`*.test.ts`).
