@@ -112,6 +112,24 @@ export interface WidgetManifest<Config = Record<string, unknown>> {
    * the error text and an "Einrichten" button.
    */
   viewWhenUnconfigured?: boolean
+  /**
+   * The card header shows a small refresh icon that calls the provider's
+   * refresh() through the app (widgets:refresh). Views then need no own
+   * "Aktualisieren" button. Default false.
+   */
+  manualRefresh?: boolean
+  /**
+   * Short text next to the title in the card header, e.g. plan or model
+   * ("plus", "Opus"); null = none. Gets state.data (unknown: check the shape).
+   * Pure function: no Node, no DOM, no network. Keep it under ~20 characters.
+   */
+  subtitle?: (data: unknown) => string | null
+  /**
+   * Diagnostic text for tooltips (subtitle and "Stand" chip), e.g. when the
+   * source last delivered data; null = none. Pure like subtitle; may use the
+   * current time.
+   */
+  diagnostics?: (data: unknown) => string | null
 }
 
 // ---------------------------------------------------------------------------

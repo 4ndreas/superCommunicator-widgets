@@ -202,6 +202,19 @@ export function standText(iso: string | null): string {
   return t ? `Stand ${t}` : 'Stand unbekannt'
 }
 
+/** Loose view of state.data for manifest helpers (subtitle, diagnostics); null if not an object. */
+export function dataRecord(data: unknown): Record<string, unknown> | null {
+  return typeof data === 'object' && data !== null && !Array.isArray(data)
+    ? (data as Record<string, unknown>)
+    : null
+}
+
+/** String field of a data record or null. */
+export function textField(data: Record<string, unknown> | null, key: string): string | null {
+  const v = data?.[key]
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : null
+}
+
 /** true when `capturedAt` is older than `staleAfterMin` minutes. */
 export function isStale(capturedAt: string | null, nowMs: number, staleAfterMin: number): boolean {
   if (!capturedAt) return true

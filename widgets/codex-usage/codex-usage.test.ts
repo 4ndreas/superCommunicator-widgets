@@ -311,6 +311,25 @@ describe('codex file choice by activity (field report: all mtimes equal)', () =>
     expect(top[0]?.file).toBe(ancient)
   })
 
+  it('timestamps more than a day in the future do not win (review hint)', async () => {
+    const sessions = path.join(tmp, 'sessions3', '2026', '11', '30')
+    fs.mkdirSync(sessions, { recursive: true })
+    const line = (ts: string, p: number): string =>
+      `{"timestamp":"${ts}","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":${String(p)},"window_minutes":300}}}}\n`
+    fs.writeFileSync(path.join(sessions, 'rollout-a.jsonl'), line('2027-06-01T00:00:00.000Z', 99))
+    fs.writeFileSync(path.join(sessions, 'rollout-b.jsonl'), line('2026-11-30T20:00:00.000Z', 10))
+    const now = Date.parse('2026-12-01T00:00:00Z')
+    const root = path.join(tmp, 'sessions3')
+    const scan = await scanSessions(root, 5, new Map(), now)
+    expect(scan?.windows[0]?.usedPercent).toBe(10)
+    expect(scan?.capturedAt).toBe('2026-11-30T20:00:00.000Z')
+    const files = await findRolloutFilesWithTime(root, 5, new Map(), now)
+    expect(files.every((f) => f.activity <= now + 24 * 3_600_000)).toBe(true)
+    // Alone, a future event is still shown (better than nothing).
+    fs.rmSync(path.join(sessions, 'rollout-b.jsonl'))
+    expect((await scanSessions(root, 5, new Map(), now))?.windows[0]?.usedPercent).toBe(99)
+  })
+
   it('timestamp prefix only: content is never parsed', () => {
     const buf = Buffer.from(
       'xx partial line\n{"timestamp":"2026-11-30T10:00:00.000Z","type":"a"}\n{"type":"b","timestamp":"2026-12-30T10:00:00.000Z"}\n',

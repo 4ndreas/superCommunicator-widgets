@@ -31,24 +31,36 @@
         {main.seconds}
       </span>{/if}
   </time>
-  {#if config.showDate}
-    <p class="date">{main.date}</p>
-  {/if}
-  {#if second}
-    <p class="second">
-      <span class="zone">{config.secondZoneName || config.secondZone}</span>
-      <span class="zone-time">{second.hm}</span>
-      <span class="diff">{secondDiff}</span>
-    </p>
+  {#if config.showDate || second}
+    <div class="side">
+      {#if config.showDate}
+        <p class="date">{main.date}</p>
+      {/if}
+      {#if second}
+        <p class="second">
+          <span class="zone">{config.secondZoneName || config.secondZone}</span>
+          <span class="zone-time">{second.hm}</span>
+          <span class="diff">{secondDiff}</span>
+        </p>
+      {/if}
+    </div>
   {/if}
 </div>
 
 <style>
+  /* Time left, date and second zone stacked beside it: one block high. */
   .clock-widget {
     display: flex;
-    flex-direction: column;
-    gap: var(--sc-space-1, 4px);
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sc-space-1, 4px) var(--sc-space-4, 16px);
     color: var(--sc-text);
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
   }
   .clock {
     font-family: var(--sc-font-label);

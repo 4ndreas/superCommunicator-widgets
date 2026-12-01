@@ -31,8 +31,27 @@ interface WidgetManifest<Config> {
   viewWhenUnconfigured?: boolean  // View auch im Zustand unconfigured zeigen (Einrichtungsanleitung)
   pathFields?: readonly string[]  // Config-Felder mit lokalen Pfaden; Profil-Import setzt sie auf ''
   webSession?: { id, origins, loginUrl, loginCookie }  // Opt-in Web-Sitzung der App (z.B. claude.ai)
+  manualRefresh?: boolean         // Refresh-Symbol im Kartenkopf (widgets:refresh), keine eigenen Knöpfe in der View
+  subtitle?: (data: unknown) => string | null     // kurzer Text neben dem Titel, z.B. "plus", "Opus"
+  diagnostics?: (data: unknown) => string | null  // Tooltip an Untertitel und "Stand"-Chip
 }
 ```
+
+### Kartenkopf und Höhe
+
+Die App zeichnet den Rahmen jeder Karte: eine Kopfzeile mit Griff, Titel, `subtitle`, Zustands-Chip, Refresh-Symbol (`manualRefresh`) und Menü. Views zeigen nur Daten und halten die Höhe klein:
+
+| Regel | Grund |
+|---|---|
+| keine eigenen "Aktualisieren"-Knöpfe, stattdessen `manualRefresh: true` | der Kopf übernimmt, spart eine Zeile |
+| Quelle, Plan oder Modell über `subtitle`, Diagnose über `diagnostics` | keine Info- oder Diagnosezeilen in der View |
+| eine Zeile je Eintrag, Details als Tooltip (`title`) | Spalte ist 440 px breit und fest (F20) |
+| Zustände `loading`, `stale`, `error`, `offline` zeigt der Rahmen | die View zeigt sie nicht noch einmal |
+| Anmelde- oder Einrichtungshinweise nur, solange sie nötig sind | danach nichts mehr davon in der Karte |
+
+`subtitle` und `diagnostics` sind reine Funktionen im Manifest (kein Node, kein DOM, kein Netz). Sie bekommen `state.data` als `unknown` und müssen die Form selbst prüfen.
+
+Web-Sitzung: Hat ein Manifest `webSession` und eine Aktion `logout`, bietet das Kartenmenü "Abmelden" an; die View braucht dafür keinen Knopf.
 
 ## Provider
 
@@ -98,6 +117,7 @@ apiVersion bleibt 1, weil noch nichts veröffentlicht ist (Ausnahme zu Regel 8 i
 | neu `WidgetManifest.webSession`, `ProviderContext.webSession`, `webSessionErrorCode()` (2026-12-01) | Opt-in Anmeldung bei einem Webdienst in einer eigenen Partition, Abruf von JSON ohne Cookies im Provider | ja (optional) |
 | neu `UsageWindow.label` (_shared, kein API) | Fensternamen pro Modell, z.B. "Woche Opus" | ja |
 | neu `WidgetManifest.pathFields` (Security-Review M1) | Pfade eines anderen Rechners nicht per Profil-Import übernehmen | ja (optional) |
+| neu `WidgetManifest.manualRefresh`, `subtitle`, `diagnostics` (2026-12-01, kompakte Karten) | Refresh im Kartenkopf, Plan/Modell neben dem Titel, Diagnose als Tooltip statt eigener Zeilen | ja (optional) |
 | neu `WidgetManifest.viewWhenUnconfigured` (M5 Usage) | Einrichtungsanleitung in der View, solange keine Daten da sind; die App muss das Flag in der Karte auswerten (F55) | ja (optional) |
 
 `createProvider` bleibt im Registry-Eintrag `ProviderFactory<never, unknown>`; der Host ruft ihn nur mit einer Config auf, die das `configSchema` desselben Eintrags geparst hat (ein dokumentierter Cast im WidgetHost).

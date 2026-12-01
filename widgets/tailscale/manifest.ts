@@ -78,4 +78,5 @@ export const manifest: WidgetManifest<TailscaleConfig> = {
     },
   ],
   actions: { refresh: NoPayload },
+  manualRefresh: true,
 }

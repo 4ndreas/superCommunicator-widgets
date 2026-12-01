@@ -43,6 +43,8 @@ export const MAX_DAY_DIRS_WALKED = 400
 export const MAX_CANDIDATES = 150
 /** Bytes read from the end of a file to find the time of its last line. */
 export const ACTIVITY_TAIL_BYTES = 64 * 1024
+/** Timestamps further in the future than this do not count (clock skew, corrupt lines). */
+export const FUTURE_TOLERANCE_MS = 24 * 60 * 60 * 1000
 
 function rec(v: unknown): Record<string, unknown> | null {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -200,7 +202,8 @@ export async function findRolloutFilesWithTime(
       } catch {
         t = null
       }
-      activity = t ?? s.mtime
+      // A line from the future (wrong clock, corrupt file) must not win the ranking.
+      activity = t !== null && t <= now + FUTURE_TOLERANCE_MS ? t : Math.min(s.mtime, now)
       cache.set(s.file, { mtime: s.mtime, size: s.size, activity })
     }
     withActivity.push({ ...s, activity })
@@ -375,7 +378,16 @@ export interface CodexUsageScan extends UsageData {
  * newest line timestamp wins, so two parallel sessions or a resumed old
  * session cannot hide the latest values.
  */
-export async function latestUsage(files: readonly string[]): Promise<UsageData | null> {
+export async function latestUsage(
+  files: readonly string[],
+  now: number = Date.now(),
+): Promise<UsageData | null> {
+  // Events dated more than a day ahead rank below all others (still used if alone).
+  const rank = (ts: string | null): number => {
+    const t = ts ? Date.parse(ts) : Number.NaN
+    if (Number.isNaN(t)) return Number.NEGATIVE_INFINITY
+    return t > now + FUTURE_TOLERANCE_MS ? Number.MIN_SAFE_INTEGER : t
+  }
   let best: { windows: UsageWindow[]; timestamp: string | null; plan: string | null } | null = null
   for (const file of files) {
     let hit
@@ -385,9 +397,7 @@ export async function latestUsage(files: readonly string[]): Promise<UsageData |
       continue
     }
     if (!hit) continue
-    const t = hit.timestamp ? Date.parse(hit.timestamp) : Number.NEGATIVE_INFINITY
-    const bestT = best?.timestamp ? Date.parse(best.timestamp) : Number.NEGATIVE_INFINITY
-    if (!best || t > bestT) best = hit
+    if (!best || rank(hit.timestamp) > rank(best.timestamp)) best = hit
   }
   if (!best) return null
   return {
@@ -405,7 +415,10 @@ export async function scanSessions(
   now?: number,
 ): Promise<CodexUsageScan | null> {
   const files = await findRolloutFilesWithTime(sessionsDir, maxFiles, cache, now)
-  const usage = await latestUsage(files.map((f) => f.file))
+  const usage = await latestUsage(
+    files.map((f) => f.file),
+    now ?? Date.now(),
+  )
   if (!usage) return null
   const newest = files[0]
   return { ...usage, lastActivityAt: newest ? new Date(newest.activity).toISOString() : null }

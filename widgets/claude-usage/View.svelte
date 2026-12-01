@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { WidgetViewProps } from '../../api'
   import UsageRows from '../_shared/usage/UsageRows.svelte'
-  import { clockTime } from '../_shared/usage/manifest'
   import type { ClaudeUsageConfig, ClaudeUsageData } from './manifest'
 
   const {
@@ -16,11 +15,12 @@
   const needsSetup = $derived(widget.status === 'unconfigured' || windows.length === 0)
   let copied = $state(false)
   const web = $derived(config.source === 'claude-ai')
-  const lastRun = $derived(web ? null : clockTime(data?.lastRunAt ?? null))
   const loggedOut = $derived(web && data?.loggedIn !== true)
   let busy = $state(false)
 
-  async function act(action: 'login' | 'logout'): Promise<void> {
+  // Model/source and diagnosis are in the card header (manifest subtitle,
+  // diagnostics); logout is in the card menu (webSession + logout action).
+  async function act(action: 'login'): Promise<void> {
     busy = true
     try {
       await invoke(action)
@@ -66,24 +66,6 @@
         Cookies verlassen den Hauptprozess nicht und landen nie in Einstellungen oder Export.
       </p>
     </div>
-  {:else if web}
-    <p class="source">
-      claude.ai ·
-      <button type="button" class="link" disabled={busy} onclick={() => act('logout')}>
-        Abmelden
-      </button>
-    </p>
-  {:else if (data?.source ?? lastRun) !== null}
-    <p class="source">
-      {[
-        data?.source,
-        lastRun ? `Statusline zuletzt ${lastRun}` : null,
-        data?.limitsPresent === false && windows.length > 0 ? 'letzter Lauf ohne Limits' : null,
-        data?.claudeVersion ? `Claude Code ${data.claudeVersion}` : null,
-      ]
-        .filter(Boolean)
-        .join(' · ')}
-    </p>
   {/if}
 
   {#if !web && setup && needsSetup}
@@ -146,22 +128,11 @@
     color: var(--sc-on-teal, var(--sc-text));
     cursor: pointer;
   }
-  .link {
-    border: 0;
-    padding: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-decoration: underline;
-    cursor: pointer;
-  }
-  .primary:focus-visible,
-  .link:focus-visible {
+  .primary:focus-visible {
     outline: 2px solid var(--sc-focus, var(--sc-text));
     outline-offset: 2px;
   }
-  .primary:disabled,
-  .link:disabled {
+  .primary:disabled {
     opacity: 0.6;
     cursor: default;
   }
@@ -170,11 +141,6 @@
     flex-direction: column;
     gap: var(--sc-space-2, 8px);
     color: var(--sc-text);
-  }
-  .source {
-    margin: 0;
-    font-size: var(--sc-fs-sm, 13px);
-    color: var(--sc-text-muted, var(--sc-text));
   }
   .setup summary {
     cursor: pointer;

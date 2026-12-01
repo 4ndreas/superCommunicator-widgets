@@ -1,10 +1,11 @@
 <script lang="ts">
   /**
-   * Shared View part of the usage widgets: one row per window with label,
-   * bar, percentage, elapsed ring, "Reset in" and "um". Recomputes every
-   * minute from the raw values (no provider round trip).
+   * Shared View part of the usage widgets: ONE line per window with label,
+   * bar (elapsed share as a thin mark), percentage and reset countdown; the
+   * reset time and details are in the tooltip. Recomputes every minute from
+   * the raw values (no provider round trip).
    */
-  import { msUntilNextMinute, usageRow, type UsageWindow } from './manifest'
+  import { msUntilNextMinute, usageRow, type UsageRow, type UsageWindow } from './manifest'
 
   interface Props {
     windows: UsageWindow[]
@@ -27,56 +28,59 @@
 
   const rows = $derived(windows.map((w) => usageRow(w, now)))
 
-  // Ring: r = 7, circumference 2 * pi * 7.
-  const CIRC = 43.98
+  function pctText(row: UsageRow): string {
+    return row.percent === null ? '' : `${String(row.percent)} %`
+  }
+
+  /** Right column: countdown, or a short state text instead (muted row). */
+  function resetText(row: UsageRow): string {
+    if (row.expired) return 'neu'
+    if (row.percent === null) return 'keine Daten'
+    return row.resetsIn ?? ''
+  }
+
+  /** Details that do not fit into the single row. */
+  function tooltip(row: UsageRow): string {
+    const lines = [
+      `${row.label}: ${row.percent === null ? 'unbekannt' : `${String(row.percent)} % genutzt`}`,
+    ]
+    if (row.expired) lines.push('Fenster neu begonnen, Stand veraltet')
+    if (row.resetsIn && row.resetsAt) lines.push(`Reset in ${row.resetsIn}, um ${row.resetsAt}`)
+    if (row.elapsed !== null && !row.expired) {
+      lines.push(
+        `${String(Math.round(row.elapsed * 100))} % des Fensters vergangen (Strich im Balken)`,
+      )
+    }
+    return lines.join('\n')
+  }
 </script>
 
 <ul class="usage-rows">
   {#each rows as row (row.key)}
-    <li class="row" data-level={row.level} class:expired={row.expired}>
-      <div class="top">
-        <span class="label">{row.label}</span>
-        <span
-          class="bar"
-          role="meter"
-          aria-label="{row.label} genutzt"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          aria-valuenow={row.percent ?? 0}
-        >
-          <span class="fill" style:width="{row.barPercent}%"></span>
-        </span>
-        <span class="pct">{row.percent === null ? '?' : `${String(row.percent)} %`}</span>
-      </div>
-      <div class="bottom">
-        {#if row.elapsed !== null}
-          <svg
-            class="ring"
-            viewBox="0 0 18 18"
-            width="14"
-            height="14"
-            role="img"
-            aria-label="{Math.round(row.elapsed * 100)} % des Fensters vergangen"
-          >
-            <circle class="track" cx="9" cy="9" r="7" />
-            <circle
-              class="done"
-              cx="9"
-              cy="9"
-              r="7"
-              stroke-dasharray="{row.elapsed * CIRC} {CIRC}"
-              transform="rotate(-90 9 9)"
-            />
-          </svg>
-          <span class="muted">{Math.round(row.elapsed * 100)} % vergangen</span>
+    {@const text = tooltip(row)}
+    <li
+      class="row"
+      data-level={row.level}
+      class:dim={row.expired || row.percent === null}
+      title={text}
+    >
+      <span class="label">{row.label}</span>
+      <span
+        class="track"
+        role="meter"
+        aria-label="{row.label} genutzt"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow={row.percent ?? 0}
+        aria-valuetext={text.replaceAll('\n', ', ')}
+      >
+        <span class="bar"><span class="fill" style:width="{row.barPercent}%"></span></span>
+        {#if row.elapsed !== null && !row.expired}
+          <span class="elapsed" style:left="{row.elapsed * 100}%"></span>
         {/if}
-        {#if row.expired}
-          <span class="muted">Fenster neu begonnen, Stand veraltet</span>
-        {:else if row.resetsIn}
-          <span class="reset">Reset in <strong>{row.resetsIn}</strong></span>
-          <span class="muted">um {row.resetsAt}</span>
-        {/if}
-      </div>
+      </span>
+      <span class="pct">{pctText(row)}</span>
+      <span class="reset">{resetText(row)}</span>
     </li>
   {/each}
 </ul>
@@ -88,29 +92,36 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--sc-space-3, 12px);
+    gap: var(--sc-space-1, 4px);
     color: var(--sc-text);
   }
-  .top {
+  /* One line per window: label, bar with elapsed mark, percent, countdown. */
+  .row {
     display: grid;
-    grid-template-columns: 84px minmax(0, 1fr) 48px;
+    grid-template-columns: 72px minmax(0, 1fr) 44px 68px;
     align-items: center;
     gap: var(--sc-space-2, 8px);
+    min-height: 22px;
+    white-space: nowrap;
   }
   .label {
+    overflow: hidden;
     font-family: var(--sc-font-label);
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    white-space: nowrap;
-    overflow: hidden;
     text-overflow: ellipsis;
   }
-  .bar {
+  .track {
     position: relative;
-    height: 10px;
+    display: block;
+    height: 14px;
+  }
+  .bar {
+    position: absolute;
+    inset: 3px 0;
+    overflow: hidden;
     border-radius: var(--sc-radius-pill, 999px);
     background: var(--sc-surface-2, var(--sc-line));
-    overflow: hidden;
   }
   .fill {
     position: absolute;
@@ -124,41 +135,30 @@
   .row[data-level='critical'] .fill {
     background: var(--sc-error);
   }
+  /* Elapsed share of the window: thin mark across the bar. */
+  .elapsed {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--sc-text);
+  }
   .pct {
     text-align: right;
     font-family: var(--sc-font-label);
     font-variant-numeric: tabular-nums;
   }
-  .bottom {
-    display: flex;
-    align-items: center;
-    gap: var(--sc-space-2, 8px);
-    margin-top: 4px;
-    padding-left: calc(84px + var(--sc-space-2, 8px));
+  .reset {
+    overflow: hidden;
     font-size: var(--sc-fs-sm, 13px);
     font-variant-numeric: tabular-nums;
-  }
-  .ring {
-    flex: none;
-  }
-  .ring circle {
-    fill: none;
-    stroke-width: 3;
-  }
-  .ring .track {
-    stroke: var(--sc-surface-2, var(--sc-line));
-  }
-  .ring .done {
-    stroke: var(--sc-teal);
-  }
-  .reset strong {
-    font-weight: 600;
-  }
-  .muted {
+    text-overflow: ellipsis;
     color: var(--sc-text-muted, var(--sc-text));
   }
-  .expired .pct,
-  .expired .label {
+  .dim .label,
+  .dim .pct {
     color: var(--sc-text-muted, var(--sc-text));
   }
 </style>

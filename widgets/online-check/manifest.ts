@@ -115,4 +115,5 @@ export const manifest: WidgetManifest<OnlineCheckConfig> = {
     { key: 'timeoutSec', label: 'Zeitlimit (Sekunden)', kind: 'number', min: 1, max: 15, step: 1 },
   ],
   actions: { refresh: NoPayload },
+  manualRefresh: true,
 }

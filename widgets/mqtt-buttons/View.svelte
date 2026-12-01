@@ -78,15 +78,15 @@
   .mqtt-buttons {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--sc-space-2, 8px);
+    gap: 6px;
     color: var(--sc-text);
   }
   .btn {
     display: flex;
     align-items: center;
     gap: var(--sc-space-2, 8px);
-    min-height: 36px;
-    padding: 4px var(--sc-space-3, 12px);
+    min-height: 30px;
+    padding: 2px var(--sc-space-3, 12px);
     border: 0;
     border-radius: var(--sc-radius-pill, 999px);
     background: var(--sc-surface-2, var(--sc-teal));

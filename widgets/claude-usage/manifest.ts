@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { WIDGET_API_VERSION, type WidgetManifest } from '../../api'
-import type { UsageData } from '../_shared/usage/manifest'
+import { dataRecord, textField, whenText, type UsageData } from '../_shared/usage/manifest'
 
 /** Payload of actions without data (UI calls invoke(id, 'refresh')). */
 const NoPayload = z.union([z.undefined(), z.null(), z.strictObject({})])
@@ -53,6 +53,30 @@ export const CLAUDE_WINDOWS: readonly { key: 'five_hour' | 'seven_day'; minutes:
   { key: 'seven_day', minutes: 10_080 },
 ]
 
+/** Header text: model (statusline) or "claude.ai"; null when unknown. */
+export function claudeSubtitle(data: unknown): string | null {
+  return textField(dataRecord(data), 'source')?.slice(0, 24) ?? null
+}
+
+/** Tooltip: last statusline run, limits present, Claude Code version, values time. */
+export function claudeDiagnostics(data: unknown, nowMs: number = Date.now()): string | null {
+  const d = dataRecord(data)
+  if (!d) return null
+  const parts: string[] = []
+  const lastRun = whenText(textField(d, 'lastRunAt'), nowMs)
+  if (d.mode === 'claude-ai') {
+    parts.push(d.loggedIn === true ? 'claude.ai angemeldet' : 'claude.ai nicht angemeldet')
+  } else if (lastRun) {
+    parts.push(`Statusline zuletzt ${lastRun}`)
+  }
+  if (d.limitsPresent === false) parts.push('letzter Lauf ohne Limits')
+  const version = textField(d, 'claudeVersion')
+  if (version) parts.push(`Claude Code ${version}`)
+  const captured = whenText(textField(d, 'capturedAt'), nowMs)
+  if (captured) parts.push(`Werte von ${captured}`)
+  return parts.length > 0 ? parts.join(' · ') : null
+}
+
 export const manifest: WidgetManifest<ClaudeUsageConfig> = {
   type: 'claude-usage',
   name: 'Claude-Nutzung',
@@ -94,6 +118,9 @@ export const manifest: WidgetManifest<ClaudeUsageConfig> = {
   actions: { refresh: NoPayload, login: NoPayload, logout: NoPayload },
   maxInstances: 1,
   viewWhenUnconfigured: true,
+  manualRefresh: true,
+  subtitle: claudeSubtitle,
+  diagnostics: (data) => claudeDiagnostics(data),
   webSession: {
     id: 'claude-ai',
     origins: ['https://claude.ai'],

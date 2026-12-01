@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { WIDGET_API_VERSION, type WidgetManifest } from '../../api'
-import type { UsageData } from '../_shared/usage/manifest'
+import { dataRecord, textField, whenText, type UsageData } from '../_shared/usage/manifest'
 
 /** Payload of actions without data (UI calls invoke(id, 'refresh')). */
 const NoPayload = z.union([z.undefined(), z.null(), z.strictObject({})])
@@ -34,6 +34,26 @@ export interface CodexUsageData extends UsageData {
   sessionsDir: string
   /** Time (ISO) of the newest line in any session file; shows whether activity or only the limit event is old. */
   lastActivityAt: string | null
+}
+
+/** Header text: the plan from "Codex · plus" ("plus"); null when unknown. */
+export function codexSubtitle(data: unknown): string | null {
+  const source = textField(dataRecord(data), 'source')
+  if (!source) return null
+  const plan = source.replace(/^Codex\s*·?\s*/i, '').trim()
+  return plan === '' ? null : plan.slice(0, 24)
+}
+
+/** Tooltip: when the session files and the limit event were last written. */
+export function codexDiagnostics(data: unknown, nowMs: number = Date.now()): string | null {
+  const d = dataRecord(data)
+  const file = whenText(textField(d, 'lastActivityAt'), nowMs)
+  const event = whenText(textField(d, 'capturedAt'), nowMs)
+  const parts = [
+    file ? `letzte Session-Aktivität: ${file}` : null,
+    event ? `letztes Limit-Event: ${event}` : null,
+  ].filter((p): p is string => p !== null)
+  return parts.length > 0 ? parts.join(' · ') : null
 }
 
 export const manifest: WidgetManifest<CodexUsageConfig> = {
@@ -73,4 +93,7 @@ export const manifest: WidgetManifest<CodexUsageConfig> = {
   ],
   actions: { refresh: NoPayload },
   maxInstances: 1,
+  manualRefresh: true,
+  subtitle: codexSubtitle,
+  diagnostics: (data) => codexDiagnostics(data),
 }
