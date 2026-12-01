@@ -271,7 +271,7 @@ describe('statusline.json parser', () => {
 describe('claude-usage provider', () => {
   const start = async (now: () => number = Date.now) => {
     const ctx = fakeCtx<ReturnType<typeof configSchema.parse>, ClaudeUsageData>(
-      configSchema.parse({ staleAfterMin: 30 }),
+      configSchema.parse({ source: 'statusline', staleAfterMin: 30 }),
       { dataDir: dir },
     )
     const p = createClaudeUsageProvider('linux', now)(ctx)
@@ -336,7 +336,7 @@ describe('claude-usage provider', () => {
 
   it('picks up a new file through the watcher or polling', async () => {
     const ctx = fakeCtx<ReturnType<typeof configSchema.parse>, ClaudeUsageData>(
-      configSchema.parse({}),
+      configSchema.parse({ source: 'statusline' }),
       { dataDir: dir },
     )
     const p = createClaudeUsageProvider('linux')(ctx)
@@ -349,7 +349,7 @@ describe('claude-usage provider', () => {
 
   it('broken statusline.json gives error', async () => {
     fs.writeFileSync(path.join(dir, 'statusline.json'), '{ nope')
-    const ctx = fakeCtx(configSchema.parse({}), { dataDir: dir })
+    const ctx = fakeCtx(configSchema.parse({ source: 'statusline' }), { dataDir: dir })
     const p = createClaudeUsageProvider('linux')(ctx)
     await p.start()
     expect(ctx.last()).toMatchObject({

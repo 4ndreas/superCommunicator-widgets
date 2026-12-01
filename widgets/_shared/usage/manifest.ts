@@ -18,6 +18,8 @@ export interface UsageWindow {
   windowMinutes: number | null
   /** ISO time of the reset; null when unknown. */
   resetsAt: string | null
+  /** Optional name instead of the generic one from windowMinutes (e.g. "Woche Opus"). */
+  label?: string
 }
 
 export interface UsageData {
@@ -157,7 +159,7 @@ export function usageRow(w: UsageWindow, nowMs: number): UsageRow {
   const percent = expired || w.usedPercent === null ? null : Math.round(w.usedPercent)
   return {
     key: w.key,
-    label: windowLabel(w.windowMinutes),
+    label: w.label ?? windowLabel(w.windowMinutes),
     percent,
     barPercent: percent === null ? 0 : Math.min(100, percent),
     level: usageLevel(percent),

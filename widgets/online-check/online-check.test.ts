@@ -157,6 +157,8 @@ describe('online-check provider', () => {
       ['Web', 'http', true, 200],
       ['Port', 'tcp', true, null],
     ])
+    // Host deadline: three missed runs (interval 60 s, timeout 5 s).
+    expect(ctx.options.at(-1)?.staleAfterMs).toBe((3 * 60 + 5) * 1000)
     expect(await p.invoke?.('refresh', undefined)).toEqual({ ok: true })
     expect(calls).toBe(2)
     ctx.abort.abort()

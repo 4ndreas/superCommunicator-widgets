@@ -10,7 +10,7 @@ import { Poller } from '../_shared/poll'
 import { isStale } from '../_shared/usage/manifest'
 import { watchFolder } from '../_shared/watch'
 import type { CodexUsageConfig, CodexUsageData } from './manifest'
-import { resolveCodexHome, scanSessions } from './rollout'
+import { resolveCodexHome, scanSessions, type ActivityCache } from './rollout'
 
 export function createCodexUsageProvider(
   env: Readonly<Record<string, string | undefined>> = process.env,
@@ -20,6 +20,7 @@ export function createCodexUsageProvider(
   return (ctx): WidgetProvider => {
     const sessionsDir = path.join(resolveCodexHome(ctx.config.codexHome, env, home), 'sessions')
     let watching = false
+    const activityCache: ActivityCache = new Map()
 
     const ensureWatch = (): void => {
       if (watching || ctx.signal.aborted || !fs.existsSync(sessionsDir)) return
@@ -55,7 +56,7 @@ export function createCodexUsageProvider(
           return true
         }
         ensureWatch()
-        const usage = await scanSessions(sessionsDir)
+        const usage = await scanSessions(sessionsDir, undefined, activityCache, now())
         if (ctx.signal.aborted) return true
         if (!usage) {
           ctx.publish({
@@ -67,12 +68,15 @@ export function createCodexUsageProvider(
           return true
         }
         const stale = isStale(usage.capturedAt, now(), ctx.config.staleAfterMin)
-        ctx.publish({
-          status: stale ? 'stale' : 'ok',
-          data: { ...usage, sessionsDir },
-          updatedAt: usage.capturedAt,
-          error: null,
-        })
+        ctx.publish(
+          {
+            status: stale ? 'stale' : 'ok',
+            data: { ...usage, sessionsDir },
+            updatedAt: usage.capturedAt,
+            error: null,
+          },
+          { staleAfterMs: (3 * ctx.config.intervalSec + 30) * 1000 },
+        )
         return true
       },
       onError: (err) => {

@@ -30,6 +30,7 @@ interface WidgetManifest<Config> {
   maxInstances?: number
   viewWhenUnconfigured?: boolean  // View auch im Zustand unconfigured zeigen (Einrichtungsanleitung)
   pathFields?: readonly string[]  // Config-Felder mit lokalen Pfaden; Profil-Import setzt sie auf ''
+  webSession?: { id, origins, loginUrl, loginCookie }  // Opt-in Web-Sitzung der App (z.B. claude.ai)
 }
 ```
 
@@ -42,11 +43,13 @@ interface ProviderContext<Config, Data> {
   instanceId: string
   config: Config                  // geprüft, ohne Secrets
   getSecret(key): Promise<string | null>   // nur Keys aus manifest.secrets
-  publish(state: Partial<WidgetState<Data>>): void
+  publish(state: Partial<WidgetState<Data>>, options?: { staleAfterMs?: number }): void
+  // staleAfterMs: Frist für das nächste ok, sonst setzt der Host stale (gilt weiter für spätere publish)
   fetch(url: string, init?): Promise<Response>  // nur http/https, Session persist:widgets, 15 s, credentials: 'omit' als Standard
   log(level, message): void       // Host entfernt Query-Strings und Secret-Werte
   signal: AbortSignal             // abgebrochen bei stop (Config-, Secret-, Aktivierungsänderung, Entfernen, Beenden)
   dataDir: string                 // userData/widgets/<type>/, vom Host angelegt (0700), je Typ geteilt, keine Secrets
+  webSession: WebSession | null   // nur mit manifest.webSession: isLoggedIn, login (nur in invoke), fetchJson (GET), logout
 }
 
 interface WidgetProvider {
@@ -91,6 +94,9 @@ apiVersion bleibt 1, weil noch nichts veröffentlicht ist (Ausnahme zu Regel 8 i
 | neue Funktion `defineWidget(manifest, createProvider)` | prüft, dass Manifest und Provider denselben Config-Typ haben | ja (neu) |
 | `WidgetViewProps.invoke` ist eine Property statt einer Methode | Views destrukturieren `invoke` aus `$props()`; als Methode meldet ESLint `unbound-method` | ja (gleiche Signatur) |
 | neu `ProviderContext.dataDir` (M5 Usage) | beschreibbarer Ordner je Typ, z.B. für das Statusline-Skript von `claude-usage` | ja (neu) |
+| neu `PublishOptions.staleAfterMs` (Feldbericht 2026-12-01) | Host erkennt hängende Provider und setzt `stale` | ja (optional) |
+| neu `WidgetManifest.webSession`, `ProviderContext.webSession`, `webSessionErrorCode()` (2026-12-01) | Opt-in Anmeldung bei einem Webdienst in einer eigenen Partition, Abruf von JSON ohne Cookies im Provider | ja (optional) |
+| neu `UsageWindow.label` (_shared, kein API) | Fensternamen pro Modell, z.B. "Woche Opus" | ja |
 | neu `WidgetManifest.pathFields` (Security-Review M1) | Pfade eines anderen Rechners nicht per Profil-Import übernehmen | ja (optional) |
 | neu `WidgetManifest.viewWhenUnconfigured` (M5 Usage) | Einrichtungsanleitung in der View, solange keine Daten da sind; die App muss das Flag in der Karte auswerten (F55) | ja (optional) |
 

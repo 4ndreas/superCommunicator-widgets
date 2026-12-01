@@ -1,8 +1,33 @@
 # Widget `claude-usage` (Claude-Nutzung)
 
-Zeigt die Auslastung der Claude-Limits wie das Vorbild claude-usage-widget (Idee, kein Code): je Fenster (5 Stunden, Woche) Balken mit Prozent, Ring "vergangen", "Reset in" und Uhrzeit des Resets. Quelle ist die offizielle Statusline-Schnittstelle von Claude Code (F17). Keine Web-APIs, keine Zugangsdaten, nichts aus `~/.claude` wird gelesen.
+Zeigt die Auslastung der Claude-Limits wie das Vorbild claude-usage-widget (Idee, kein Code): je Fenster (5 Stunden, Woche, pro Modell) Balken mit Prozent, Ring "vergangen", "Reset in" und Uhrzeit des Resets. Zwei Quellen (Feld "Quelle"):
 
-## Einrichtung
+| Quelle | Weg | Status |
+|---|---|---|
+| `claude-ai` (Standard) | Anmeldung bei claude.ai in einem App-Fenster, danach Abruf der Nutzungsseite wie im Vorbild | inoffiziell, kann brechen, formal gegen die Nutzungsbedingungen; Opt-in (F17, erweitert 2026-12-01) |
+| `statusline` | Statusline-Skript von Claude Code (offizielle Schnittstelle) | liefert nur bei Nutzung der Claude-Code-CLI |
+
+## Quelle claude.ai
+
+1. Widget hinzufügen (oder Quelle "claude.ai" wählen). Die Karte zeigt "Bei claude.ai anmelden" und den Risikohinweis.
+2. Klick öffnet ein Fenster der App mit claude.ai. Anmelden (E-Mail, Google, Apple oder Microsoft). Das Fenster schließt sich, sobald claude.ai das Cookie `sessionKey` setzt.
+3. Danach liest das Widget alle 5 Minuten (Feld "Intervall", min. 2) `GET https://claude.ai/api/organizations` und `GET https://claude.ai/api/organizations/<uuid>/usage`. "Abmelden" unten in der Karte löscht die ganze Sitzung.
+
+Sicherheit: eigene Partition `persist:websession-claude-ai` (keine Tab-Cookies), Fenster ohne Node und Preload, Navigation nur zu claude.ai und zu Google, Apple, Microsoft. Das Widget selbst sieht nie Cookies, nur das geparste JSON; Cookies stehen nie in Einstellungen, Export oder Logs. Das Fenster öffnet sich nur nach einem Klick.
+
+| Feld (aus dem Code des Vorbilds verifiziert, 2026-12-01) | Bedeutung | Konfidenz |
+|---|---|---|
+| `/api/organizations[]`: `capabilities` enthält `chat`, `raven_type: "team"` bevorzugt, `uuid` | Organisation | hoch |
+| `/usage`: `five_hour`, `seven_day` mit `utilization` | Prozent 0 bis 100 | hoch |
+| `resets_at` | ISO-Zeit (Vorbild liest mit `new Date(...)`); das Widget akzeptiert auch Sekunden | mittel |
+| `seven_day_opus`, `seven_day_sonnet` (oft `null`), `limits[]` mit `kind: "weekly_scoped"`, `percent`, `scope.model.display_name` | Wochenlimits pro Modell | mittel |
+| Cloudflare blockt einfache Abrufe aus Electron | Vorbild ruft deshalb im versteckten Fenster ab; wir versuchen erst `session.fetch`, dann das Fenster | mittel (F61) |
+
+Zustände: nicht angemeldet bzw. Anmeldung abgelaufen = `unconfigured` mit Anmeldeknopf; Schutzseite, zu viele Anfragen, Formatänderung = `error` (letzte Werte bleiben sichtbar), Backoff bis 30 min; sonst `ok`, der Host setzt `stale`, wenn drei Abrufe ausbleiben.
+
+## Quelle Statusline
+
+### Einrichtung
 
 1. Widget hinzufügen. Die App legt `statusline.mjs` in ihren Datenordner (bei jedem Start aktualisiert):
    - Windows: `%APPDATA%\superCommunicator\widgets\claude-usage\statusline.mjs`

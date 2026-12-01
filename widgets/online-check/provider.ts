@@ -49,7 +49,11 @@ export function createOnlineCheckProvider(
       task: async () => {
         const results = await runChecks(ctx, deps)
         if (ctx.signal.aborted) return true
-        ctx.publish({ status: 'ok', data: { results, checkedAt: new Date().toISOString() } })
+        ctx.publish(
+          { status: 'ok', data: { results, checkedAt: new Date().toISOString() } },
+          // Host marks stale if three runs in a row do not arrive.
+          { staleAfterMs: (3 * ctx.config.intervalSec + ctx.config.timeoutSec) * 1000 },
+        )
         return true
       },
       onError: (err) => {

@@ -10,6 +10,7 @@ import type { ProviderFactory, WidgetProvider } from '../../api'
 import { clockTime, isStale } from '../_shared/usage/manifest'
 import { watchFolder } from '../_shared/watch'
 import type { ClaudeUsageConfig, ClaudeUsageData, ClaudeSetup } from './manifest'
+import { createClaudeAiProvider } from './claude-ai'
 import { buildSetup, DATA_NAME, installScript } from './setup'
 import { parseStatusFile } from './status-file'
 
@@ -26,9 +27,19 @@ export function noLimitsText(lastRunAt: string | null): string {
   return `Statusline läuft${t ? ` (zuletzt ${t})` : ''}, aber Claude Code liefert keine Limits. Nur mit claude.ai Pro/Max-Login, erst nach der ersten Antwort einer Sitzung.`
 }
 
+/** Source by config: claude.ai web session (default) or Claude Code statusline. */
 export function createClaudeUsageProvider(
   platform: NodeJS.Platform = process.platform,
   now: () => number = Date.now,
+): ProviderFactory<ClaudeUsageConfig, ClaudeUsageData> {
+  const statusline = createStatuslineProvider(platform, now)
+  return (ctx): WidgetProvider =>
+    ctx.config.source === 'claude-ai' ? createClaudeAiProvider(ctx, now) : statusline(ctx)
+}
+
+function createStatuslineProvider(
+  platform: NodeJS.Platform,
+  now: () => number,
 ): ProviderFactory<ClaudeUsageConfig, ClaudeUsageData> {
   return (ctx): WidgetProvider => {
     const file = path.join(ctx.dataDir, DATA_NAME)
@@ -51,12 +62,16 @@ export function createClaudeUsageProvider(
       // Old values (last run without limits, or Claude Code idle): "Stand HH:MM".
       const stale =
         last.limitsPresent === false || isStale(last.capturedAt, now(), ctx.config.staleAfterMin)
-      ctx.publish({
-        status: stale ? 'stale' : 'ok',
-        data: last,
-        updatedAt: last.capturedAt,
-        error: null,
-      })
+      ctx.publish(
+        {
+          status: stale ? 'stale' : 'ok',
+          data: last,
+          updatedAt: last.capturedAt,
+          error: null,
+        },
+        // publishCurrent runs every STALE_CHECK_MS; three misses mean the provider hangs.
+        { staleAfterMs: 3 * STALE_CHECK_MS },
+      )
     }
 
     const read = async (force = false): Promise<void> => {
@@ -74,6 +89,8 @@ export function createClaudeUsageProvider(
             capturedAt: null,
             source: null,
             setup,
+            mode: 'statusline',
+            loggedIn: null,
             lastRunAt: null,
             limitsPresent: null,
             claudeVersion: null,
@@ -102,6 +119,8 @@ export function createClaudeUsageProvider(
           lastRunAt: parsed.lastRunAt,
           limitsPresent: parsed.limitsPresent,
           claudeVersion: parsed.claudeVersion,
+          mode: 'statusline',
+          loggedIn: null,
         }
         publishCurrent()
       } catch {

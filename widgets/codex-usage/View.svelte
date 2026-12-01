@@ -11,10 +11,10 @@
   const diagnosis = $derived.by(() => {
     if (widget.status !== 'stale' || !widget.data) return null
     const now = Date.now()
-    const file = whenText(widget.data.newestFileAt, now)
+    const file = whenText(widget.data.lastActivityAt, now)
     const event = whenText(widget.data.capturedAt, now)
     return [
-      file ? `letzte Session-Datei: ${file}` : null,
+      file ? `letzte Session-Aktivität: ${file}` : null,
       event ? `letztes Limit-Event: ${event}` : null,
     ]
       .filter(Boolean)

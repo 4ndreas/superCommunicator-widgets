@@ -51,7 +51,11 @@ export function createTailscaleProvider(
           ctx.publish({ status: 'offline', data, error: backendStateText(status.backendState) })
           return false
         }
-        ctx.publish({ status: 'ok', data })
+        // Host marks stale if three runs in a row do not arrive (+10 s CLI time limit).
+        ctx.publish(
+          { status: 'ok', data },
+          { staleAfterMs: (3 * ctx.config.intervalSec + 10) * 1000 },
+        )
         return true
       },
       onError: (err) => {

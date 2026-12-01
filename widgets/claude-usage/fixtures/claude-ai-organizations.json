@@ -1,0 +1,15 @@
+[
+  {
+    "uuid": "00000000-0000-4000-8000-0000000000a1",
+    "name": "API only",
+    "capabilities": ["api"],
+    "raven_type": null
+  },
+  {
+    "uuid": "00000000-0000-4000-8000-0000000000b2",
+    "name": "Personal",
+    "capabilities": ["chat", "claude_pro"],
+    "raven_type": null,
+    "unknown_future_field": { "x": 1 }
+  }
+]

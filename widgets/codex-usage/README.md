@@ -14,7 +14,7 @@ Normalerweise nichts: Das Widget liest `$CODEX_HOME/sessions` bzw. `~/.codex/ses
 
 ## Datenschutz
 
-- Gelesen werden die 5 Dateien `sessions/**/rollout-*.jsonl` mit der neuesten Änderungszeit (mtime) aus den letzten 31 Tagesordnern. Codex legt eine Sitzung im Ordner ihres **Starttags** (lokale Zeit) an und schreibt dort weiter, solange sie läuft oder fortgesetzt wird; die Reihenfolge kommt deshalb aus der mtime, nie aus Pfad oder Dateiname.
+- Kandidaten: alle `sessions/**/rollout-*.jsonl` der letzten 31 Tagesordner plus ältere Dateien mit mtime in den letzten 31 Tagen (max. 150). Codex legt eine Sitzung im Ordner ihres **Starttags** (lokale Zeit) an und schreibt dort weiter. Für jeden Kandidaten werden nur die letzten 64 KB gelesen und davon nur das Feld `timestamp` am Zeilenanfang der letzten Zeile (gepuffert, solange mtime und Größe gleich bleiben). Die 5 Dateien mit der neuesten Zeile werden weiter durchsucht. Grund (Feldbericht 2026-12-01): ein Werkzeug hatte alle ~130 Dateien gleichzeitig angefasst, die mtime war wertlos.
 - Jede Datei wird vom Ende her in Stücken zu 256 KB gelesen, bis das letzte `token_count`-Event gefunden ist (max. 16 MB je Datei; große Werkzeugausgaben verdecken das Event so nicht). Über alle 5 Dateien gewinnt das Event mit dem neuesten Zeitstempel der Zeile (parallele Sitzungen).
 - Jede Zeile wird geparst und sofort verworfen, wenn sie nicht oben `type: "event_msg"` mit `payload.type: "token_count"` hat. Keine Textsuche über Inhalte.
 - Aus passenden Zeilen werden nur `used_percent`, `window_minutes`, `resets_at` (bzw. ältere Varianten), `plan_type` und der Zeitstempel übernommen. Nichts wird gespeichert oder geloggt.
@@ -32,7 +32,7 @@ Normalerweise nichts: Das Widget liest `$CODEX_HOME/sessions` bzw. `~/.codex/ses
 | Sitzungsordner nach **Starttag** in lokaler Zeit (`OffsetDateTime::now_local`), Items werden sofort angehängt und geflusht | `codex-rs/rollout/src/recorder.rs` (`precompute_new_rollout_path`, Writer) | hoch |
 | SQLite (`state_db`) dient als Index der Threads; die Ereignisse stehen weiter in den JSONL-Dateien. Archivierte Sitzungen liegen flach in `archived_sessions/` (vom Widget nicht gelesen, sie laufen nicht mehr) | `codex-rs/rollout/src/lib.rs`, `state_db.rs` | mittel |
 
-Wenn "Stand" alt bleibt, obwohl Codex benutzt wurde: Ist "letzte Session-Datei" neu, das Limit-Event aber alt, hat Codex seither keine Limits gemeldet (z.B. Anmeldung per API-Schlüssel oder Antworten ohne Limit-Header; nicht verifiziert). Ist auch die Datei alt, liegt die Sitzung woanders (`CODEX_HOME`, Feld "Codex-Ordner").
+Wenn "Stand" alt bleibt, obwohl Codex benutzt wurde: Ist "letzte Session-Aktivität" neu, das Limit-Event aber alt, hat Codex seither keine Limits gemeldet (z.B. Anmeldung per API-Schlüssel oder Antworten ohne Limit-Header; nicht verifiziert). Ist auch die Aktivität alt, liegt die Sitzung woanders (`CODEX_HOME`, Feld "Codex-Ordner").
 
 Das Format ist kein offizielles Interface; es kann sich ändern. Unbekannte Felder werden ignoriert, kaputte Zeilen übersprungen.
 
@@ -42,7 +42,7 @@ Das Format ist kein offizielles Interface; es kann sich ändern. Unbekannte Feld
 |---|---|
 | Ordner fehlt | `unconfigured` mit Pfad |
 | keine `token_count`-Events mit Limits | `unconfigured` |
-| Event älter als "Veraltet nach" | `stale` ("Stand HH:MM" = Zeitstempel des letzten `token_count`-Events); die Karte zeigt dazu "letzte Session-Datei: HH:MM · letztes Limit-Event: HH:MM" |
+| Event älter als "Veraltet nach" | `stale` ("Stand HH:MM" = Zeitstempel des letzten `token_count`-Events); die Karte zeigt dazu "letzte Session-Aktivität: HH:MM · letztes Limit-Event: HH:MM" (Aktivität = Zeitstempel der neuesten Zeile) |
 | sonst | `ok` |
 
 ## Tests

@@ -94,6 +94,12 @@ export interface WidgetManifest<Config = Record<string, unknown>> {
    */
   actions?: Readonly<Record<string, ZodType>>
   /**
+   * Opt-in web session of the app (e.g. claude.ai): login once in an app
+   * window with its own partition, then GET JSON with its cookies. Cookies
+   * never reach the provider. See WebSessionSpec and ProviderContext.webSession.
+   */
+  webSession?: WebSessionSpec
+  /**
    * Keys of config fields holding local file system paths. A profile import
    * resets them to '' (paths of another machine are not taken over).
    */
@@ -114,6 +120,72 @@ export interface WidgetManifest<Config = Record<string, unknown>> {
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
+// ---------------------------------------------------------------------------
+// Web session (opt-in, e.g. claude.ai)
+// ---------------------------------------------------------------------------
+
+export interface WebSessionSpec {
+  /** [a-z0-9-]; partition `persist:websession-<id>`. Types with the same id share the login. */
+  id: string
+  /** https origins the provider may GET from and the login window may show, e.g. https://claude.ai */
+  origins: readonly string[]
+  /** Page the login window opens; must be on one of the origins. */
+  loginUrl: string
+  /** Name of the cookie on one of the origins that marks a completed login. */
+  loginCookie: string
+}
+
+/** Error codes of WebSession.fetchJson (error.code). */
+export type WebSessionErrorCode =
+  | 'origin'
+  | 'logged-out'
+  | 'blocked'
+  | 'rate-limited'
+  | 'http'
+  | 'invalid'
+  | 'timeout'
+  | 'unavailable'
+
+export interface WebSessionError extends Error {
+  code: WebSessionErrorCode
+}
+
+/** Code of an error thrown by WebSession, or null for other errors. */
+export function webSessionErrorCode(err: unknown): WebSessionErrorCode | null {
+  const code = (err as { code?: unknown } | null)?.code
+  const codes: readonly string[] = [
+    'origin',
+    'logged-out',
+    'blocked',
+    'rate-limited',
+    'http',
+    'invalid',
+    'timeout',
+    'unavailable',
+  ]
+  return typeof code === 'string' && codes.includes(code) ? (code as WebSessionErrorCode) : null
+}
+
+/** What the app gives a provider whose manifest declares `webSession`. */
+export interface WebSession {
+  /** true when the login cookie is present (its value never leaves the app). */
+  isLoggedIn(): Promise<boolean>
+  /**
+   * Opens the app's login window (only while handling a user action, i.e.
+   * inside invoke). Resolves true once logged in, false when closed.
+   */
+  login(): Promise<boolean>
+  /** GET on a declared origin with the cookies of the partition; parsed JSON (max. 1 MB, 20 s). */
+  fetchJson(url: string): Promise<unknown>
+  /** Deletes all data of the partition (cookies, storage, cache). */
+  logout(): Promise<void>
+}
+
+export interface PublishOptions {
+  /** Milliseconds until an `ok` counts as stale (min. 1 s, max. 7 days); 0 = off. */
+  staleAfterMs?: number
+}
+
 export interface ProviderContext<Config, Data> {
   /** Instance id (stable, for logs and timers). */
   readonly instanceId: string
@@ -121,8 +193,13 @@ export interface ProviderContext<Config, Data> {
   readonly config: Config
   /** Secret value of a field listed in manifest.secrets, null if not set. */
   getSecret(key: string): Promise<string | null>
-  /** Publishes (partial) state; the app fills defaults and limits size. */
-  publish(state: Partial<WidgetState<Data>>): void
+  /**
+   * Publishes (partial) state; the app fills defaults and limits size.
+   * `options.staleAfterMs`: deadline for the next `ok`. If it passes without
+   * a new `ok`, the app sets `stale` itself (provider hangs, timers stopped).
+   * The value is remembered for later publishes of this provider.
+   */
+  publish(state: Partial<WidgetState<Data>>, options?: PublishOptions): void
   /** fetch in the main process (Electron net.fetch, default session of widgets, no tab cookies). */
   fetch(input: string, init?: RequestInit): Promise<Response>
   /** Log without secrets; the app redacts query strings. */
@@ -135,6 +212,8 @@ export interface ProviderContext<Config, Data> {
    * secrets there.
    */
   readonly dataDir: string
+  /** Web session of manifest.webSession; null when the manifest declares none. */
+  readonly webSession: WebSession | null
 }
 
 export interface WidgetProvider {

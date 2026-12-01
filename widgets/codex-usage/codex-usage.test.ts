@@ -7,6 +7,8 @@ import { configSchema, isFolderSetting, manifest, type CodexUsageData } from './
 import { createCodexUsageProvider } from './provider'
 import {
   findRolloutFiles,
+  findRolloutFilesWithTime,
+  lastLineTimestamp,
   lastEventInFile,
   latestUsage,
   scanSessions,
@@ -129,13 +131,13 @@ describe('codex rollout parsing', () => {
     expect(limitsToWindows({ primary: { window_minutes: 300 } }, ts)).toEqual([])
   })
 
-  it('newest files by mtime, .zst skipped', async () => {
+  it('files ordered by the time of their last line, not mtime; .zst skipped', async () => {
     const files = await findRolloutFiles(sessions)
     expect(files.map((f) => path.relative(sessions, f))).toEqual([NEW, OLD])
-    // A resumed old session (newer mtime) comes first.
+    // Touching the older session (newer mtime, no new line) changes nothing.
     const later = new Date('2026-11-30T12:00:00Z')
     fs.utimesSync(path.join(sessions, OLD), later, later)
-    expect((await findRolloutFiles(sessions))[0]).toBe(path.join(sessions, OLD))
+    expect((await findRolloutFiles(sessions))[0]).toBe(path.join(sessions, NEW))
   })
 
   it('tail reading drops the cut first line', async () => {
@@ -204,7 +206,7 @@ describe('codex robustness (long sessions, big lines, parallel sessions)', () =>
     const scan = await scanSessions(path.join(tmp, 'sessions'))
     expect(scan?.capturedAt).toBe('2026-11-30T15:41:00.000Z')
     expect(scan?.windows.map((w) => w.usedPercent)).toEqual([61, 22])
-    expect(scan?.newestFileAt).toBe('2026-11-30T15:41:05.000Z')
+    expect(scan?.lastActivityAt).toBe('2026-11-30T15:41:00.000Z')
     expect(JSON.stringify(scan)).not.toContain(MARKER)
   })
 
@@ -214,7 +216,7 @@ describe('codex robustness (long sessions, big lines, parallel sessions)', () =>
     set(OLD_DIR, '2026-11-30T15:41:05Z')
     const scan = await scanSessions(path.join(tmp, 'sessions'))
     expect(scan?.capturedAt).toBe('2026-11-30T15:41:00.000Z')
-    expect(scan?.newestFileAt).toBe('2026-11-30T16:00:00.000Z')
+    expect(scan?.lastActivityAt).toBe('2026-11-30T15:41:00.000Z')
   })
 
   it('finds the last event behind more than one chunk of other lines', async () => {
@@ -236,6 +238,91 @@ describe('codex robustness (long sessions, big lines, parallel sessions)', () =>
   })
 })
 
+describe('codex file choice by activity (field report: all mtimes equal)', () => {
+  let tmp = ''
+  beforeEach(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-codex-same-'))
+    fs.cpSync(path.join(FIXTURES, 'codex-sametime'), tmp, { recursive: true })
+    // A tool touched every file at the same moment.
+    const same = new Date('2026-12-01T09:06:00Z')
+    for (const f of fs.readdirSync(path.join(tmp, 'sessions'), { recursive: true })) {
+      const p = path.join(tmp, 'sessions', String(f))
+      if (p.endsWith('.jsonl')) fs.utimesSync(p, same, same)
+    }
+  })
+  afterEach(() => {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  })
+
+  it('finds the long session in an old folder by the time of its last line', async () => {
+    const sessions = path.join(tmp, 'sessions')
+    const files = await findRolloutFilesWithTime(
+      sessions,
+      5,
+      new Map(),
+      Date.parse('2026-12-01T10:00:00Z'),
+    )
+    expect(path.relative(sessions, files[0]?.file ?? '')).toMatch(/^2026.11.15/)
+    expect(new Date(files[0]?.activity ?? 0).toISOString()).toBe('2026-11-30T15:57:01.000Z')
+    const scan = await scanSessions(sessions, 5, new Map(), Date.parse('2026-12-01T10:00:00Z'))
+    expect(scan?.capturedAt).toBe('2026-11-30T15:57:00.000Z')
+    expect(scan?.windows.map((w) => w.usedPercent)).toEqual([77, 33])
+    expect(JSON.stringify(scan)).not.toContain(MARKER)
+  })
+
+  it('reuses cached activity while mtime and size stay; drops vanished files', async () => {
+    const sessions = path.join(tmp, 'sessions')
+    const cache = new Map<string, { mtime: number; size: number; activity: number }>()
+    await findRolloutFilesWithTime(sessions, 5, cache)
+    expect(cache.size).toBe(9)
+    const [first] = [...cache.keys()]
+    if (!first) throw new Error('empty cache')
+    cache.set(first, { ...(cache.get(first) ?? { mtime: 0, size: 0 }), activity: 42 })
+    await findRolloutFilesWithTime(sessions, 5, cache)
+    expect(cache.get(first)?.activity).toBe(42)
+    fs.rmSync(first)
+    await findRolloutFilesWithTime(sessions, 5, cache)
+    expect(cache.has(first)).toBe(false)
+  })
+
+  it('files beyond the 31 newest day folders count only with a recent mtime', async () => {
+    const sessions = path.join(tmp, 'sessions2')
+    const mk = (day: string, ts: string): string => {
+      const dir = path.join(sessions, ...day.split('/'))
+      fs.mkdirSync(dir, { recursive: true })
+      const file = path.join(dir, `rollout-${day.replace(/\//g, '-')}.jsonl`)
+      fs.writeFileSync(file, `{"timestamp":"${ts}","type":"session_meta","payload":{}}\n`)
+      return file
+    }
+    for (let i = 1; i <= 35; i++)
+      mk(
+        `2026/10/${String(i).padStart(2, '0')}`.replace('/10/3', '/11/0'),
+        `2026-11-${String((i % 28) + 1).padStart(2, '0')}T00:00:00.000Z`,
+      )
+    const ancient = mk('2025/01/01', '2026-11-30T23:00:00.000Z')
+    const now = Date.parse('2026-12-01T00:00:00Z')
+    const old = new Date('2025-01-01T00:00:00Z')
+    fs.utimesSync(ancient, old, old)
+    let top = await findRolloutFilesWithTime(sessions, 1, new Map(), now)
+    expect(top[0]?.file).not.toBe(ancient)
+    const fresh = new Date('2026-11-30T23:00:00Z')
+    fs.utimesSync(ancient, fresh, fresh)
+    top = await findRolloutFilesWithTime(sessions, 1, new Map(), now)
+    expect(top[0]?.file).toBe(ancient)
+  })
+
+  it('timestamp prefix only: content is never parsed', () => {
+    const buf = Buffer.from(
+      'xx partial line\n{"timestamp":"2026-11-30T10:00:00.000Z","type":"a"}\n{"type":"b","timestamp":"2026-12-30T10:00:00.000Z"}\n',
+    )
+    expect(lastLineTimestamp(buf, false)).toBe(Date.parse('2026-11-30T10:00:00.000Z'))
+    expect(lastLineTimestamp(Buffer.from('{"timestamp":"2026-11-30T10:00:00Z"}'), true)).toBe(
+      Date.parse('2026-11-30T10:00:00Z'),
+    )
+    expect(lastLineTimestamp(Buffer.from('{"timestamp":"2026-11-30T10:00:00Z"}'), false)).toBeNull()
+  })
+})
+
 describe('codex-usage provider', () => {
   const run = async (codexHome: string, now = Date.parse('2026-11-30T09:10:00Z')) => {
     const ctx = fakeCtx<ReturnType<typeof configSchema.parse>, CodexUsageData>(
@@ -254,7 +341,8 @@ describe('codex-usage provider', () => {
     expect(ctx.last()?.status).toBe('ok')
     expect(ctx.last()?.data?.windows.map((w) => w.usedPercent)).toEqual([14, 7])
     expect(ctx.last()?.updatedAt).toBe('2026-11-30T09:00:21.000Z')
-    expect(ctx.last()?.data?.newestFileAt).toBe('2026-11-30T09:00:23.000Z')
+    // The last line is cut (being written), but its timestamp prefix counts as activity.
+    expect(ctx.last()?.data?.lastActivityAt).toBe('2026-11-30T09:00:23.000Z')
     expect(JSON.stringify(ctx.states) + JSON.stringify(ctx.logs)).not.toContain(MARKER)
   })
 

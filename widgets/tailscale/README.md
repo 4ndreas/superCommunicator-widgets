@@ -32,6 +32,10 @@ Unter Linux darf ein normaler Benutzer `tailscale status` in der Regel ohne `sud
 | `BackendState` nicht `Running` (z.B. `Stopped`, `NeedsLogin`) | `offline` | Text je Zustand |
 | sonst | `ok` | |
 
+Aktualität: Kommt drei Intervalle lang kein neues Ergebnis, setzt die App die Karte auf "Stand HH:MM" (host-seitige Frist). Nach Aufwachen aus dem Ruhezustand oder Entsperren fragt das Widget sofort neu ab.
+
+Bedeutung der Felder (pkg.go.dev `ipn/ipnstate`): `Online` heißt, das Gerät ist mit der Tailscale-Steuerungsebene verbunden; der Wert kommt vom Koordinationsserver. Ein hart abgeschaltetes Gerät gilt erst als offline, wenn der Server die Verbindung verliert (Dauer nicht verifiziert). `Active` heißt, es gingen in den letzten zwei Minuten Pakete an das Gerät. `LastSeen` gibt es nur für Offline-Geräte. Hinweise, dass Windows veraltete Werte liefert: keine gefunden (Konfidenz niedrig).
+
 Fehler verlängern das Intervall mit Backoff und Jitter (bis 10 min). Gewählte Geräte, die im Tailnet fehlen, stehen unter "Nicht im Tailnet". Aktion `refresh` (Knopf "Aktualisieren").
 
 ## Tests
